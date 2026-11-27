@@ -144,6 +144,11 @@ export class GoogleAuth implements CalendarTransport {
     return Boolean(this.client && this.account);
   }
 
+  /** The connected (or expired) account's email, or null when none is linked. */
+  accountEmail(): string | null {
+    return this.client ? (this.account?.email ?? null) : null;
+  }
+
   /** Calendar requests go out only when this is true. */
   isConnected(): boolean {
     return Boolean(this.client && this.account?.refreshToken);

@@ -5,7 +5,8 @@ import { openDatabase } from './db';
 import { getAppSettings } from './db/repositories/settings';
 import { loadGoogleConfig } from './google/config';
 import { GoogleAuth } from './google/googleAuth';
-import { PushQueue } from './google/pushQueue';
+import { accountChangeFor, linkIfSafe } from './google/linkedAccount';
+import { SyncQueue } from './google/syncQueue';
 import { createTokenStore } from './google/tokenStore';
 import { registerIpcHandlers } from './ipc';
 import { showNotification, startReminderScheduler } from './reminderScheduler';
@@ -65,7 +66,7 @@ app.whenReady().then(() => {
   // Apply the saved theme before the window opens.
   nativeTheme.themeSource = getAppSettings(db).theme;
   // Created below; GoogleAuth tells it about connection changes from the start.
-  let sync: PushQueue | null = null;
+  let sync: SyncQueue | null = null;
   const google = new GoogleAuth({
     // Development: the project folder's .env. Packaged builds are sorted out in Phase 8.
     config: loadGoogleConfig(path.join(app.getAppPath(), '.env')),
@@ -78,10 +79,18 @@ app.whenReady().then(() => {
     },
   });
 
-  sync = new PushQueue({
+  // Phase 6 databases don't know their account yet: it's the one signed in now.
+  linkIfSafe(db, google.accountEmail());
+  const accountChange = () => accountChangeFor(db, google.isConnected() ? google.accountEmail() : null);
+
+  sync = new SyncQueue({
     db,
     transport: google,
-    connection: () => (google.isConnected() ? 'on' : google.hasAccount() ? 'needs-reconnect' : 'off'),
+    connection: () => {
+      if (!google.isConnected()) return google.hasAccount() ? 'needs-reconnect' : 'off';
+      return accountChange() ? 'account-changed' : 'on';
+    },
+    accountChange,
     isOnline: () => net.isOnline(),
     onStatus: (status) => mainWindow?.webContents.send(MainEvents.syncStatus, status),
   });
@@ -98,10 +107,11 @@ app.whenReady().then(() => {
   createWindow();
   startReminderScheduler(db, showToday);
   // Finds out early if Google has dropped the sign-in; Settings then shows "Reconnect".
-  // Then pushes anything still waiting from last time, and every 2 minutes after.
+  // Then fetches Google's changes and pushes anything still waiting from last time; after that it
+  // pushes every 2 minutes and fetches every 10.
   void google.verifyStoredSignIn().finally(() => queue.start());
   // Timers don't run while the computer sleeps, and the network is often back on waking.
-  powerMonitor.on('resume', () => void queue.run());
+  powerMonitor.on('resume', () => void queue.syncNow());
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

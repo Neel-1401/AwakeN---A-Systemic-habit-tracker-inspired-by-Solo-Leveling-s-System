@@ -19,9 +19,10 @@ import {
 } from './db/repositories/habits';
 import { getAppSettings, updateAppSettings } from './db/repositories/settings';
 import { seedSampleData } from './devSeed';
-import { listFailed } from './db/repositories/eventSync';
+import { dismissNote, listFailed } from './db/repositories/eventSync';
 import type { GoogleAuth } from './google/googleAuth';
-import type { PushQueue } from './google/pushQueue';
+import { accountChangeFor, linkIfSafe } from './google/linkedAccount';
+import type { SyncQueue } from './google/syncQueue';
 import {
   parseBoolean,
   parseDayKey,
@@ -58,7 +59,7 @@ interface IpcOptions {
 export function registerIpcHandlers(
   db: Database.Database,
   google: GoogleAuth,
-  sync: PushQueue,
+  sync: SyncQueue,
   options: IpcOptions = {}
 ): void {
   if (options.testReminder) {
@@ -101,7 +102,12 @@ export function registerIpcHandlers(
     // Reconnecting after an expired sign-in keeps syncing as before; a new connection asks first.
     const wasLinked = google.hasAccount();
     const status = await google.connect();
-    if (status.state === 'connected' && !wasLinked) sync.offerUpload();
+    if (status.state === 'connected') {
+      linkIfSafe(db, status.email);
+      // A different account than the events belong to: the window asks first (accountChange).
+      if (!accountChangeFor(db, status.email) && !wasLinked) sync.offerUpload();
+      sync.connectionChanged();
+    }
     return status;
   });
   handle('google:cancelConnect', () => google.cancelConnect());
@@ -112,6 +118,18 @@ export function registerIpcHandlers(
   handle('sync:retry', (id) => sync.retry(parseId(id)));
   handle('sync:answerUpload', (upload) => sync.answerUpload(parseBoolean(upload)));
   handle('sync:uploadLocal', () => sync.uploadLocal());
+  handle('sync:now', () => sync.syncNow());
+  handle('sync:dismissNote', (id) => {
+    dismissNote(db, parseId(id));
+    sync.notify();
+  });
+  handle('sync:resolveAccountChange', async (unlink) => {
+    const change = accountChangeFor(db, google.isConnected() ? google.accountEmail() : null);
+    if (!change) return;
+    if (parseBoolean(unlink)) sync.unlinkAccount(change.connected);
+    // Cancel: the new account is disconnected (and revoked); the events stay linked to the old one.
+    else await google.disconnect();
+  });
   handle('settings:get', () => getAppSettings(db));
   handle('settings:update', (changes) => {
     const parsed = parseSettingsChanges(changes);

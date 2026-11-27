@@ -23,14 +23,17 @@ export interface EventRow {
   syncState: CalendarEvent['syncState'];
   syncError: string | null;
   changeSeq: number;
+  readOnly: number;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
 }
 
-function parseMinutes(json: string): number[] {
+/** JSON null (Google's default reminders) stays null; anything unreadable counts as none. */
+function parseMinutes(json: string): number[] | null {
   try {
     const value: unknown = JSON.parse(json);
+    if (value === null) return null;
     return Array.isArray(value) ? value.filter((m): m is number => Number.isInteger(m)) : [];
   } catch {
     return [];
@@ -39,8 +42,21 @@ function parseMinutes(json: string): number[] {
 
 /** changeSeq is sync bookkeeping (see eventSync.ts), so it stays out of CalendarEvent. */
 export function rowToEvent({ changeSeq: _changeSeq, ...row }: EventRow): CalendarEvent {
-  return { ...row, allDay: row.allDay === 1, reminderMinutes: parseMinutes(row.reminderMinutes) };
+  return {
+    ...row,
+    allDay: row.allDay === 1,
+    readOnly: row.readOnly === 1,
+    reminderMinutes: parseMinutes(row.reminderMinutes),
+  };
 }
+
+export const READ_ONLY_MESSAGE = 'Only the organizer can change this. Open it in Google Calendar instead.';
+
+/**
+ * A local edit clears a sync error (the new version is tried next) but keeps a conflict note,
+ * which stays until it's dismissed. In SQL SET, syncState is still the value before the change.
+ */
+const SYNC_ERROR_AFTER_EDIT = `CASE WHEN syncState = 'error' THEN NULL ELSE syncError END`;
 
 /**
  * The sync state a local change leaves behind. 'pending' (the push queue sends it) when syncing
@@ -108,6 +124,7 @@ export function updateEvent(
   syncEnabled = false
 ): CalendarEvent {
   const existing = getEvent(db, id);
+  if (existing.readOnly) throw new Error(READ_ONLY_MESSAGE);
   let recurrenceRule: string | null;
   if (input.repeat === 'custom') {
     if (repeatChoice(existing.recurrenceRule) !== 'custom') {
@@ -122,7 +139,7 @@ export function updateEvent(
      SET title = @title, description = @description, startAt = @startAt, endAt = @endAt,
          allDay = @allDay, kind = @kind, reminderMinutes = @reminderMinutes,
          recurrenceRule = @recurrenceRule, updatedAt = @timestamp,
-         syncState = @syncState, syncError = NULL, changeSeq = changeSeq + 1
+         syncState = @syncState, syncError = ${SYNC_ERROR_AFTER_EDIT}, changeSeq = changeSeq + 1
      WHERE id = @id`
   ).run({
     id,
@@ -140,9 +157,11 @@ export function updateEvent(
  */
 export function deleteEvent(db: Database.Database, id: string, now = new Date(), syncEnabled = false): void {
   const existing = getEvent(db, id);
+  if (existing.readOnly) throw new Error(READ_ONLY_MESSAGE);
   const timestamp = now.toISOString();
   db.prepare(
-    `UPDATE events SET deletedAt = ?, updatedAt = ?, syncState = ?, syncError = NULL, changeSeq = changeSeq + 1
+    `UPDATE events
+     SET deletedAt = ?, updatedAt = ?, syncState = ?, syncError = ${SYNC_ERROR_AFTER_EDIT}, changeSeq = changeSeq + 1
      WHERE id = ?`
   ).run(timestamp, timestamp, stateAfterChange(syncEnabled, existing.googleEventId), id);
 }

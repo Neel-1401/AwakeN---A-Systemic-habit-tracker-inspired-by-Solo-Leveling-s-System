@@ -96,8 +96,10 @@ function parseDateTime(value: unknown, label: string): string {
   return new Date(value).toISOString();
 }
 
-function parseReminderMinutes(value: unknown): number[] {
-  if (value === undefined || value === null) return [];
+/** null stays null: the event keeps Google's default reminders. Missing means none. */
+function parseReminderMinutes(value: unknown): number[] | null {
+  if (value === null) return null;
+  if (value === undefined) return [];
   if (!Array.isArray(value)) throw new ValidationError('Reminders must be a list of minutes');
   if (!value.every((m) => Number.isInteger(m) && m >= 0 && m <= MAX_REMINDER_MINUTES)) {
     throw new ValidationError('Each reminder must be between 0 minutes and 4 weeks before');

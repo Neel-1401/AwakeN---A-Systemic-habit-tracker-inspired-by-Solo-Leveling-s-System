@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { googleIdFor, toGoogleInsert, toGooglePatch, toReminders, type MappableEvent } from '../eventMapping';
+import {
+  fromGoogle,
+  googleIdFor,
+  isImportable,
+  localIdFor,
+  toGoogleInsert,
+  toGooglePatch,
+  toReminders,
+  type GoogleEventResource,
+  type MappableEvent,
+} from '../eventMapping';
 
 const ID = '3f2b8c1e-9a4d-4e7f-8b21-0c6d5e4f3a29';
 
@@ -58,10 +68,20 @@ describe('Google event mapping', () => {
     ).toEqual(['RRULE:FREQ=DAILY', 'EXDATE;VALUE=DATE:20261125']);
   });
 
-  it('reminders: never the calendar default, nearest first, at most 5', () => {
+  it('reminders: our own as popups, nearest first, at most 5', () => {
     expect(toReminders([])).toEqual({ useDefault: false, overrides: [] });
-    expect(toReminders([1440, 0, 10, 10, 30, 60, 120]).overrides.map((o) => o.minutes)).toEqual([0, 10, 30, 60, 120]);
+    expect(toReminders([1440, 0, 10, 10, 30, 60, 120]).overrides?.map((o) => o.minutes)).toEqual([0, 10, 30, 60, 120]);
     expect(toReminders([30]).overrides).toEqual([{ method: 'popup', minutes: 30 }]);
+  });
+
+  it('reminders: null (came from Google with its defaults) keeps Google’s defaults', () => {
+    expect(toReminders(null)).toEqual({ useDefault: true });
+    expect(toGooglePatch({ ...lecture, reminderMinutes: null }).reminders).toEqual({ useDefault: true });
+  });
+
+  it('patch: status confirmed, so Retry can bring back an event deleted in Google', () => {
+    expect(toGooglePatch(lecture).status).toBe('confirmed');
+    expect(toGoogleInsert(lecture)).not.toHaveProperty('status');
   });
 
   it('task: a normal Google event tagged awakenKind = task', () => {
@@ -87,5 +107,96 @@ describe('Google event mapping', () => {
     expect(patch.start).toEqual({ date: '2026-11-23', dateTime: null, timeZone: null });
     expect(patch.end).toEqual({ date: '2026-11-24', dateTime: null, timeZone: null });
     expect(patch.extendedProperties).toEqual({ private: { awakenKind: 'task' } });
+  });
+});
+
+/**
+ * What Google would send back for an event we inserted: the same fields, plus what Google adds
+ * (etag, organizer = me). Private extended properties come back without the nulls.
+ */
+function asGoogleWould(event: MappableEvent, extra: Partial<GoogleEventResource> = {}): GoogleEventResource {
+  const body = toGoogleInsert(event);
+  return {
+    id: body.id!,
+    etag: '"e1"',
+    status: 'confirmed',
+    updated: '2026-11-22T10:00:00.000Z',
+    summary: body.summary,
+    description: body.description ?? undefined,
+    start: body.start,
+    end: body.end,
+    recurrence: body.recurrence ?? undefined,
+    reminders: body.reminders,
+    extendedProperties: body.extendedProperties as GoogleEventResource['extendedProperties'],
+    organizer: { email: 'me@example.com', self: true },
+    eventType: 'default',
+    ...extra,
+  };
+}
+
+/** Out to Google and back must give the same event (without its local ID). */
+function roundTrip(event: MappableEvent) {
+  const { id: _id, ...rest } = event;
+  expect(fromGoogle(asGoogleWould(event))).toEqual({ ...rest, readOnly: false });
+}
+
+describe('Google → AwakeN mapping (round trips with the push mapping)', () => {
+  it('timed event', () => roundTrip(lecture));
+
+  it('all-day event, end exclusive as stored', () =>
+    roundTrip({ ...lecture, allDay: true, startAt: '2026-11-23', endAt: '2026-11-25' }));
+
+  it('repeat (one of ours)', () => roundTrip({ ...lecture, recurrenceRule: 'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' }));
+
+  it('custom rule with several lines', () =>
+    roundTrip({ ...lecture, recurrenceRule: 'RRULE:FREQ=MONTHLY;BYDAY=2TU\nEXDATE;VALUE=DATE:20261208' }));
+
+  it('custom reminders, and none at all', () => {
+    roundTrip({ ...lecture, reminderMinutes: [0, 30, 1440] });
+    roundTrip({ ...lecture, reminderMinutes: [] });
+  });
+
+  it('Google default reminders: null, never invented minutes', () => {
+    roundTrip({ ...lecture, reminderMinutes: null });
+    expect(fromGoogle(asGoogleWould(lecture, { reminders: { useDefault: true } }))?.reminderMinutes).toBeNull();
+  });
+
+  it('task (awakenKind = task)', () => roundTrip({ ...lecture, kind: 'task', description: null }));
+
+  it('a time with an offset becomes UTC', () => {
+    const resource = asGoogleWould(lecture, {
+      start: { dateTime: '2026-11-23T09:00:00+05:30', timeZone: 'Asia/Kolkata' },
+      end: { dateTime: '2026-11-23T10:00:00+05:30', timeZone: 'Asia/Kolkata' },
+    });
+    expect(fromGoogle(resource)).toMatchObject({ startAt: '2026-11-23T03:30:00.000Z', endAt: '2026-11-23T04:30:00.000Z' });
+  });
+
+  it('invitation (someone else organizes it): read-only', () => {
+    const invite = asGoogleWould(lecture, { organizer: { email: 'prof@example.com' } });
+    expect(fromGoogle(invite)).toMatchObject({ title: 'Algorithms lecture', readOnly: true });
+  });
+
+  it('special events (birthday, out of office) are read-only; working locations are skipped', () => {
+    expect(fromGoogle(asGoogleWould(lecture, { eventType: 'birthday' }))?.readOnly).toBe(true);
+    expect(isImportable(asGoogleWould(lecture, { eventType: 'workingLocation' }))).toBe(false);
+  });
+
+  it('one changed occurrence of a repeating event (an exception) is not imported yet', () => {
+    const exception = asGoogleWould(lecture, {
+      id: 'abc_20261124T033000Z',
+      recurringEventId: 'abc',
+      originalStartTime: { dateTime: '2026-11-24T03:30:00Z' },
+    });
+    expect(isImportable(exception)).toBe(false);
+  });
+
+  it('no title from Google: "(No title)"; no usable time: not imported', () => {
+    expect(fromGoogle(asGoogleWould(lecture, { summary: undefined }))?.title).toBe('(No title)');
+    expect(fromGoogle(asGoogleWould(lecture, { start: {}, end: {} }))).toBeNull();
+  });
+
+  it('localIdFor undoes googleIdFor, and ignores IDs Google made', () => {
+    expect(localIdFor(googleIdFor(ID))).toBe(ID);
+    expect(localIdFor('7kq2v3mlg2bd4c8s0t1r9ehh5o')).toBeNull();
   });
 });

@@ -20,7 +20,8 @@ export interface EventForm {
   endDay: string;
   endTime: string;
   repeat: RepeatChoice | null;
-  reminderMinutes: number[];
+  /** null: Google's default reminders (only for events that came from Google that way). */
+  reminderMinutes: number[] | null;
 }
 
 /** Same shape as EventInput in shared/ipc.ts (core doesn't import from outside itself). */
@@ -32,7 +33,7 @@ export interface EventFormOutput {
   startAt: string;
   endAt: string;
   repeat: RepeatChoice | null;
-  reminderMinutes: number[];
+  reminderMinutes: number[] | null;
 }
 
 /** Tasks are dated to-dos, not blocks of time. They're stored with this length so end > start. */
@@ -77,7 +78,7 @@ export function eventToForm(event: CalendarEvent): EventForm {
     description: event.description ?? '',
     kind: event.kind,
     repeat: repeatChoice(event.recurrenceRule),
-    reminderMinutes: [...event.reminderMinutes],
+    reminderMinutes: event.reminderMinutes === null ? null : [...event.reminderMinutes],
   };
   if (event.allDay) {
     return {
@@ -164,7 +165,8 @@ export function formToEvent(form: EventForm): { ok: true; value: EventFormOutput
       startAt,
       endAt,
       repeat: form.repeat,
-      reminderMinutes: [...new Set(form.reminderMinutes)].sort((a, b) => a - b),
+      reminderMinutes:
+        form.reminderMinutes === null ? null : [...new Set(form.reminderMinutes)].sort((a, b) => a - b),
     },
   };
 }

@@ -4,6 +4,7 @@ import {
   adoptGoogleEvent,
   countLocalOnly,
   countSyncStates,
+  getLastPullAt,
   getLastSyncAt,
   getPushItem,
   listPending,
@@ -13,8 +14,11 @@ import {
   queueLocalOnly,
   retryFailed,
   setLastSyncAt,
+  setLinkedEmail,
+  unlinkAll,
   type PushItem,
 } from '../db/repositories/eventSync';
+import { applyRemote } from './applyRemote';
 import {
   EVENTS_URL,
   eventUrl,
@@ -25,9 +29,12 @@ import {
   type CalendarTransport,
 } from './calendarApi';
 import { GOOGLE_TIME_ZONE, googleIdFor, toGoogleInsert, toGooglePatch, type GoogleEventResource } from './eventMapping';
+import { pullChanges } from './pullSync';
 
 /** A pass runs this often even when nothing happened, to pick up anything that's waiting. */
 export const PUSH_EVERY_MS = 2 * 60_000;
+/** Changes are fetched from Google this often (and at start-up, on wake, and on "Sync now"). */
+export const PULL_EVERY_MS = 10 * 60_000;
 /** After a change, wait this long so a quick series of edits goes as one pass. */
 const KICK_DELAY_MS = 300;
 /** No network: try again after 15 s, 30 s, 1 min, then every 2 min. */
@@ -42,8 +49,6 @@ export const CHANGED_IN_GOOGLE =
   'Changed in Google Calendar since AwakeN last synced it, so AwakeN didn’t overwrite it.';
 export const MISSING_IN_GOOGLE = 'Not found in Google Calendar. It may have been deleted there.';
 const DELETED_IN_GOOGLE = 'Deleted in Google Calendar, so AwakeN didn’t put it back.';
-const DELETE_CHANGED_IN_GOOGLE =
-  'Changed in Google Calendar since AwakeN last synced it, so AwakeN didn’t delete it there.';
 
 /** How one event's push went. 'later': Google had a temporary problem with it. */
 type Outcome = 'done' | 'later' | 'offline' | 'signed-out';
@@ -58,11 +63,13 @@ const realTimers: Timers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-export interface PushQueueOptions {
+export interface SyncQueueOptions {
   db: Database.Database;
   transport: CalendarTransport;
-  /** 'on' only when Google is connected; nothing is sent otherwise. */
+  /** 'on' only when Google is connected (and it's the linked account); nothing is sent otherwise. */
   connection(): SyncStatus['connection'];
+  /** The two accounts, while connection() is 'account-changed'. */
+  accountChange?(): SyncStatus['accountChange'];
   /** Electron's net.isOnline(). When false, a pass doesn't even try. */
   isOnline(): boolean;
   /** Called whenever the status or an event's sync state may have changed. */
@@ -73,16 +80,19 @@ export interface PushQueueOptions {
 }
 
 /**
- * Sends local changes ('pending' events) to Google Calendar, one at a time, oldest first.
- * Runs right after a change (kick), at start-up and every 2 minutes (start), and on a retry
- * timer after a failure. Push only: nothing is read back from Google here (that's Phase 7).
+ * Syncs the primary Google calendar both ways, one pass at a time: first it fetches what changed
+ * in Google (when a pull is due), then it sends local changes ('pending' events) one by one,
+ * oldest first.
+ *
+ * A pull is due at start-up, every 10 minutes, on wake and on "Sync now". Pushes run right after
+ * a change (kick), every 2 minutes, and on a retry timer after a failure.
  *
  * The database is the queue: an event is 'pending' until Google has its latest version. So the
  * queue survives restarts, and only the retry timing (backoff) is kept in memory.
  *
  * Nothing here logs event contents or tokens.
  */
-export class PushQueue {
+export class SyncQueue {
   private running: Promise<void> | null = null;
   private runAgain = false;
   private offline = false;
@@ -94,8 +104,14 @@ export class PushQueue {
   private periodTimer: unknown = null;
   private stopped = false;
   private uploadOffer: number | null = null;
+  /** The next pass fetches changes from Google first. */
+  private pullRequested = false;
+  /** When the periodic tick next asks for a pull (ms). */
+  private nextPullAt = 0;
+  private pullError: string | null = null;
+  private passing = false;
 
-  constructor(private readonly options: PushQueueOptions) {}
+  constructor(private readonly options: SyncQueueOptions) {}
 
   private get db() {
     return this.options.db;
@@ -109,11 +125,13 @@ export class PushQueue {
     return this.options.now?.() ?? new Date();
   }
 
-  /** Runs a pass now, then every 2 minutes. */
+  /** Pulls and pushes now, then pushes every 2 minutes and pulls every 10. */
   start(): void {
     this.stopped = false;
+    this.nextPullAt = 0;
     const tick = () => {
       if (this.stopped) return;
+      if (this.now().getTime() >= this.nextPullAt) this.pullRequested = true;
       void this.run();
       this.periodTimer = this.timers.set(tick, PUSH_EVERY_MS);
     };
@@ -138,12 +156,20 @@ export class PushQueue {
     }, KICK_DELAY_MS);
   }
 
-  /** One pass over everything pending. If one is already running, another follows it. */
+  /** "Sync now", waking up: fetch from Google, then send. Resolves when done. */
+  syncNow(): Promise<void> {
+    this.pullRequested = true;
+    return this.run();
+  }
+
+  /** One pass (a pull first, if due). If one is already running, another follows it. */
   run(): Promise<void> {
     if (this.running) {
       this.runAgain = true;
       return this.running;
     }
+    // Set before the pass starts: its first status update (synchronous) already says "syncing".
+    this.passing = true;
     const running = (async () => {
       try {
         do {
@@ -152,9 +178,10 @@ export class PushQueue {
         } while (this.runAgain);
       } catch (error) {
         // A database error, say. The next pass may work; never log what the event contained.
-        console.error('Push sync failed:', error instanceof Error ? error.name : 'unknown error');
+        console.error('Sync failed:', error instanceof Error ? error.name : 'unknown error');
       } finally {
         this.running = null;
+        this.passing = false;
         this.emit();
       }
     })();
@@ -168,15 +195,25 @@ export class PushQueue {
       connection,
       ...countSyncStates(this.db),
       lastSyncedAt: getLastSyncAt(this.db),
+      lastPulledAt: getLastPullAt(this.db),
+      pullError: connection === 'on' ? this.pullError : null,
+      syncing: this.passing,
       offline: connection === 'on' && this.offline,
-      uploadOffer: connection === 'off' ? null : this.uploadOffer,
+      uploadOffer: connection === 'on' || connection === 'needs-reconnect' ? this.uploadOffer : null,
       localOnly: countLocalOnly(this.db),
+      accountChange: connection === 'account-changed' ? (this.options.accountChange?.() ?? null) : null,
     };
+  }
+
+  /** Sends the current status to the window (after a change made outside the queue). */
+  notify(): void {
+    this.emit();
   }
 
   /** Google was connected or disconnected, or its sign-in expired or came back. */
   connectionChanged(): void {
     if (this.options.connection() === 'on') {
+      this.pullRequested = true;
       this.kick();
     } else {
       if (this.options.connection() === 'off') this.uploadOffer = null;
@@ -205,6 +242,20 @@ export class PushQueue {
     return count;
   }
 
+  /**
+   * "Unlink all events" after a different account was connected: every event becomes local only,
+   * this account becomes the linked one and syncs from scratch. Then the usual upload offer.
+   */
+  unlinkAccount(email: string): void {
+    unlinkAll(this.db);
+    setLinkedEmail(this.db, email, this.now());
+    this.serverRetry.clear();
+    this.pullError = null;
+    this.offerUpload();
+    this.pullRequested = true;
+    this.kick();
+  }
+
   /** "Retry" on a failed event: back in the queue, tried straight away. */
   retry(id: string): void {
     retryFailed(this.db, id);
@@ -218,10 +269,34 @@ export class PushQueue {
   }
 
   private async pass(): Promise<void> {
+    // 'account-changed' stops here too: old Google IDs never go to the new account.
     if (this.options.connection() !== 'on') return;
     if (!this.options.isOnline()) {
       this.wentOffline();
       return;
+    }
+
+    if (this.pullRequested) {
+      this.emit();
+      const outcome = await pullChanges(this.db, (request) => this.request(request), this.now());
+      if (outcome.kind === 'offline') {
+        this.wentOffline();
+        return;
+      }
+      if (outcome.kind === 'signed-out') return;
+      this.pullRequested = false;
+      const now = this.now().getTime();
+      if (outcome.kind === 'done') {
+        this.pullError = null;
+        this.nextPullAt = now + PULL_EVERY_MS;
+      } else if (outcome.kind === 'later') {
+        // Temporary: the next 2-minute tick tries again.
+        this.nextPullAt = now;
+      } else {
+        this.pullError = outcome.message.slice(0, MAX_ERROR_LENGTH);
+        this.nextPullAt = now + PULL_EVERY_MS;
+      }
+      this.emit();
     }
 
     let deferred = false;
@@ -277,10 +352,11 @@ export class PushQueue {
     }, ms);
   }
 
-  private pushOne(item: PushItem): Promise<Outcome> {
-    if (item.event.deletedAt) return this.pushDelete(item);
+  /** afterConflict: the second try, after a 412 was resolved in our favour. */
+  private pushOne(item: PushItem, afterConflict = false): Promise<Outcome> {
+    if (item.event.deletedAt) return this.pushDelete(item, afterConflict);
     if (!item.event.googleEventId) return this.pushInsert(item);
-    return this.pushPatch(item);
+    return this.pushPatch(item, afterConflict);
   }
 
   private async pushInsert(item: PushItem): Promise<Outcome> {
@@ -310,7 +386,7 @@ export class PushQueue {
     return this.failed(item, reply);
   }
 
-  private async pushPatch(item: PushItem): Promise<Outcome> {
+  private async pushPatch(item: PushItem, afterConflict = false): Promise<Outcome> {
     const { event } = item;
     const reply = await this.request({
       method: 'PATCH',
@@ -320,12 +396,14 @@ export class PushQueue {
     });
     if (reply.kind !== 'response') return reply.kind;
     if (isOk(reply.status)) return this.saved(item, reply.data);
-    if (reply.status === 412) return this.markFailed(item, CHANGED_IN_GOOGLE);
+    if (reply.status === 412) {
+      return afterConflict ? this.markFailed(item, CHANGED_IN_GOOGLE) : this.resolveConflict(item, event.googleEventId!);
+    }
     if (reply.status === 404 || reply.status === 410) return this.markFailed(item, MISSING_IN_GOOGLE);
     return this.failed(item, reply);
   }
 
-  private async pushDelete(item: PushItem): Promise<Outcome> {
+  private async pushDelete(item: PushItem, afterConflict = false): Promise<Outcome> {
     const { event } = item;
     // No stored ID: an insert may still have reached Google under our ID, so delete that.
     const googleEventId = event.googleEventId ?? googleIdFor(event.id);
@@ -336,16 +414,43 @@ export class PushQueue {
     });
     if (reply.kind !== 'response') return reply.kind;
     // 404/410: already gone from Google, which is what we wanted.
-    if (isOk(reply.status) || reply.status === 404 || reply.status === 410) {
-      if (event.googleEventId) {
-        markPushed(this.db, event.id, item.changeSeq, { googleEventId, googleEtag: event.googleEtag ?? '' });
-      } else {
-        markLocalOnly(this.db, event.id, item.changeSeq);
-      }
-      return 'done';
+    if (isOk(reply.status) || reply.status === 404 || reply.status === 410) return this.deleted(item, googleEventId);
+    if (reply.status === 412) {
+      return afterConflict ? this.markFailed(item, CHANGED_IN_GOOGLE) : this.resolveConflict(item, googleEventId);
     }
-    if (reply.status === 412) return this.markFailed(item, DELETE_CHANGED_IN_GOOGLE);
     return this.failed(item, reply);
+  }
+
+  private deleted(item: PushItem, googleEventId: string): Outcome {
+    if (item.event.googleEventId) {
+      markPushed(this.db, item.event.id, item.changeSeq, { googleEventId, googleEtag: item.event.googleEtag ?? '' });
+    } else {
+      markLocalOnly(this.db, item.event.id, item.changeSeq);
+    }
+    return 'done';
+  }
+
+  /**
+   * Google refused with 412: it changed there since we last synced. Fetches Google's version and
+   * applies the conflict rule (applyRemote). If ours is newer, it's sent once more against the
+   * new etag; otherwise Google's version is now the local one, with a note.
+   */
+  private async resolveConflict(item: PushItem, googleEventId: string): Promise<Outcome> {
+    const reply = await this.request({ method: 'GET', url: eventUrl(googleEventId) });
+    if (reply.kind !== 'response') return reply.kind;
+    if (reply.status === 404 || reply.status === 410) {
+      return item.event.deletedAt ? this.deleted(item, googleEventId) : this.markFailed(item, MISSING_IN_GOOGLE);
+    }
+    if (!isOk(reply.status)) return this.failed(item, reply);
+
+    const result = applyRemote(this.db, reply.data as GoogleEventResource, this.now());
+    if (result === 'local-won') {
+      const again = getPushItem(this.db, item.event.id);
+      return again?.event.syncState === 'pending' ? this.pushOne(again, true) : 'done';
+    }
+    // Same etag as before (or nothing usable): don't loop on it, show it.
+    if (result === 'unchanged' || result === 'skipped') return this.markFailed(item, CHANGED_IN_GOOGLE);
+    return 'done';
   }
 
   /** A 2xx with the event: store its ID and etag. */

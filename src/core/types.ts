@@ -33,13 +33,19 @@ export interface CalendarEvent {
   allDay: boolean;
   kind: 'event' | 'task';
   completedAt?: string | null;
-  reminderMinutes: number[];
+  /** Minutes before the start. null: Google Calendar's default reminders (set in Google). */
+  reminderMinutes: number[] | null;
   recurrenceRule?: string | null;
   googleEventId?: string | null;
   googleEtag?: string | null;
   syncState: 'local' | 'synced' | 'pending' | 'error';
-  /** Why the last push to Google failed. Only set while syncState is 'error'. */
+  /**
+   * While syncState is 'error': why the last sync failed. Otherwise, if set: a conflict note
+   * saying which version was overwritten when it changed in both places (until dismissed).
+   */
   syncError?: string | null;
+  /** Only the organizer can change it (an invitation from Google). Never pushed. */
+  readOnly?: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

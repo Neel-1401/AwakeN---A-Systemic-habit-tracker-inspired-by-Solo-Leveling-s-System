@@ -60,6 +60,9 @@ const api: AwakenApi = {
     retry: (id) => invoke('sync:retry', id),
     answerUpload: (upload) => invoke('sync:answerUpload', upload),
     uploadLocal: () => invoke('sync:uploadLocal'),
+    syncNow: () => invoke('sync:now'),
+    dismissNote: (id) => invoke('sync:dismissNote', id),
+    resolveAccountChange: (unlink) => invoke('sync:resolveAccountChange', unlink),
   },
   events: {
     onShowToday(listener) {

@@ -33,8 +33,11 @@ export interface EventInput {
    * rule the app can't edit never drops its repeats.
    */
   repeat: RepeatChoice | null;
-  /** Minutes before the start. Sent to Google as popup reminders. */
-  reminderMinutes: number[];
+  /**
+   * Minutes before the start. Sent to Google as popup reminders. null: keep Google's default
+   * reminders (for events that came from Google that way).
+   */
+  reminderMinutes: number[] | null;
 }
 
 /** One occurrence of an event in a date range, as the calendar views draw it. */
@@ -84,18 +87,32 @@ export type GoogleStatus = {
 export type GoogleState = GoogleStatus['state'];
 
 /**
- * Pushing events to Google, as the Calendar toolbar and Settings show it.
- * Built in main from the database and the push queue; contains no event contents.
+ * Syncing with Google, as the Calendar toolbar and Settings show it.
+ * Built in main from the database and the sync queue; contains no event contents.
  */
 export interface SyncStatus {
-  /** 'off': Google isn't connected, nothing syncs. 'needs-reconnect': paused until you reconnect. */
-  connection: 'off' | 'on' | 'needs-reconnect';
+  /**
+   * 'off': Google isn't connected, nothing syncs. 'needs-reconnect': paused until you reconnect.
+   * 'account-changed': a different Google account was connected; paused until you choose (see
+   * accountChange).
+   */
+  connection: 'off' | 'on' | 'needs-reconnect' | 'account-changed';
   /** Changes (including deletes) waiting to reach Google. */
   pending: number;
   /** Events Google refused; each has an error message (see sync:listFailed). */
   failed: number;
+  /** Events changed in both places, with a note on which version was overwritten. */
+  conflicts: number;
   /** When everything waiting last reached Google. ISO, or null if never. */
   lastSyncedAt: string | null;
+  /** When changes were last fetched from Google. ISO, or null if never. */
+  lastPulledAt: string | null;
+  /** Google refused the last fetch of changes (not just offline). Tried again in 10 minutes. */
+  pullError: string | null;
+  /** A sync pass is running right now. */
+  syncing: boolean;
+  /** Set while connection is 'account-changed'. */
+  accountChange: { linked: string; connected: string } | null;
   /** The last try couldn't reach Google. Changes wait and go when it's back. */
   offline: boolean;
   /** Just connected with this many existing events: ask whether to upload them. */
@@ -104,16 +121,22 @@ export interface SyncStatus {
   localOnly: number;
 }
 
-/** One event that failed to sync, for the list behind "1 event failed to sync". */
+/**
+ * One event that failed to sync, or changed in both places, for the list behind
+ * "1 event failed to sync" / "1 sync conflict".
+ */
 export interface FailedSyncItem {
   id: string;
   title: string;
   /** Timed: UTC ISO. All-day: day key. */
   startAt: string;
   allDay: boolean;
-  /** Deleted in AwakeN, but Google refused the delete. */
+  /** Deleted in AwakeN (and Google refused the delete, if it failed). */
   deleted: boolean;
+  /** The error, or for a conflict the note on which version was overwritten. */
   error: string;
+  /** true: synced, but changed in both places (dismiss the note). false: failed (retry). */
+  conflict: boolean;
 }
 
 /** Result of the dev-only "Test connection" button. */
@@ -173,6 +196,15 @@ export interface IpcContract {
   'sync:answerUpload': { args: [upload: boolean]; result: void };
   /** Settings: uploads every event that's only in AwakeN. Returns how many were queued. */
   'sync:uploadLocal': { args: []; result: number };
+  /** "Sync now": fetches changes from Google, then sends what's waiting. Resolves when done. */
+  'sync:now': { args: []; result: void };
+  /** Removes a conflict note from an event (the event itself isn't changed). */
+  'sync:dismissNote': { args: [id: string]; result: void };
+  /**
+   * The answer to "A different Google account was connected": true unlinks every event from the
+   * old account (they stay in AwakeN, local only); false disconnects the new account.
+   */
+  'sync:resolveAccountChange': { args: [unlink: boolean]; result: void };
 }
 
 /** Messages main sends to the window (the other direction from IpcContract). */
@@ -232,6 +264,9 @@ export interface AwakenApi {
     retry(id: string): Promise<void>;
     answerUpload(upload: boolean): Promise<void>;
     uploadLocal(): Promise<number>;
+    syncNow(): Promise<void>;
+    dismissNote(id: string): Promise<void>;
+    resolveAccountChange(unlink: boolean): Promise<void>;
   };
   events: {
     /** Calls `listener` when main asks for the Today tab. Returns a function that unsubscribes. */

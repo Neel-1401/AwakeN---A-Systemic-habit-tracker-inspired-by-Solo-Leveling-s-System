@@ -9,31 +9,57 @@ export const GOOGLE_TIME_ZONE = 'Asia/Kolkata';
 /** Google allows at most 5 reminder overrides per event. */
 export const MAX_GOOGLE_REMINDERS = 5;
 const MAX_REMINDER_MINUTES = 40320;
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Our own small slice of the Calendar API's Event resource: only what we send. */
+/** Our own small slice of the Calendar API's Event resource. */
 export interface GoogleEventTime {
   date?: string | null;
   dateTime?: string | null;
   timeZone?: string | null;
 }
 
+export interface GoogleReminders {
+  useDefault: boolean;
+  overrides?: { method: 'popup'; minutes: number }[];
+}
+
 export interface GoogleEventBody {
   /** Only on insert: we choose the ID, so a retried insert can't make a duplicate. */
   id?: string;
+  /** Only on patch: 'confirmed' brings back an event that was deleted in Google. */
+  status?: 'confirmed';
   summary: string;
   description?: string | null;
   start: GoogleEventTime;
   end: GoogleEventTime;
   recurrence?: string[] | null;
-  reminders: { useDefault: false; overrides: { method: 'popup'; minutes: number }[] };
+  reminders: GoogleReminders;
   extendedProperties?: { private: Record<string, string | null> };
 }
 
-/** What we read back from Google: just enough to remember the event and its version. */
+/**
+ * What we read back from Google. Every field is optional: a cancelled event in a sync may carry
+ * little more than its ID and status.
+ */
 export interface GoogleEventResource {
   id: string;
-  etag: string;
+  etag?: string;
   status?: 'confirmed' | 'tentative' | 'cancelled';
+  /** RFC 3339: when it last changed in Google. */
+  updated?: string;
+  summary?: string;
+  description?: string;
+  start?: GoogleEventTime;
+  end?: GoogleEventTime;
+  recurrence?: string[];
+  reminders?: { useDefault?: boolean; overrides?: { method?: string; minutes?: number }[] };
+  extendedProperties?: { private?: Record<string, string> };
+  organizer?: { email?: string; self?: boolean };
+  /** Set on one changed or cancelled occurrence of a repeating event (an "exception"). */
+  recurringEventId?: string;
+  originalStartTime?: GoogleEventTime;
+  /** 'default' for normal events; also 'birthday', 'focusTime', 'workingLocation', … */
+  eventType?: string;
 }
 
 export type MappableEvent = Pick<
@@ -41,12 +67,31 @@ export type MappableEvent = Pick<
   'id' | 'title' | 'description' | 'startAt' | 'endAt' | 'allDay' | 'kind' | 'reminderMinutes' | 'recurrenceRule'
 >;
 
+/** A Google event as AwakeN stores it (everything but the IDs and sync bookkeeping). */
+export interface ImportedEvent {
+  title: string;
+  description: string | null;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+  kind: CalendarEvent['kind'];
+  reminderMinutes: number[] | null;
+  recurrenceRule: string | null;
+  readOnly: boolean;
+}
+
 /**
  * The Google event ID for a local event. Google accepts IDs we choose if they use only 0-9 and
  * a-v (base32hex) and are 5–1024 long; a UUID without dashes is lowercase hex, so it fits.
  */
 export function googleIdFor(localId: string): string {
   return localId.replace(/-/g, '').toLowerCase();
+}
+
+/** The other way: the local ID an AwakeN-made Google event came from, or null if it isn't one. */
+export function localIdFor(googleEventId: string): string | null {
+  const m = /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(googleEventId);
+  return m ? m.slice(1).join('-') : null;
 }
 
 /** Timed: UTC ISO plus the time zone. All-day: day keys, end exclusive (as we store them). */
@@ -63,13 +108,20 @@ export function toRecurrence(rule: string | null | undefined): string[] | null {
   return lines.length > 0 ? lines : null;
 }
 
-/** Each reminder as a popup, nearest first, at most 5. Never Google's default reminders. */
-export function toReminders(minutes: number[]): GoogleEventBody['reminders'] {
-  const valid = [...new Set(minutes)]
+function validMinutes(minutes: number[]): number[] {
+  return [...new Set(minutes)]
     .filter((m) => Number.isInteger(m) && m >= 0 && m <= MAX_REMINDER_MINUTES)
     .sort((a, b) => a - b)
     .slice(0, MAX_GOOGLE_REMINDERS);
-  return { useDefault: false, overrides: valid.map((m) => ({ method: 'popup', minutes: m })) };
+}
+
+/**
+ * Each reminder as a popup, nearest first, at most 5. null (the event came from Google with its
+ * default reminders) keeps Google's defaults.
+ */
+export function toReminders(minutes: number[] | null): GoogleReminders {
+  if (minutes === null) return { useDefault: true };
+  return { useDefault: false, overrides: validMinutes(minutes).map((m) => ({ method: 'popup', minutes: m })) };
 }
 
 /** The body for events.insert. Tasks are normal Google events tagged awakenKind = 'task'. */
@@ -93,6 +145,8 @@ export function toGoogleInsert(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE
  * so anything we no longer have is sent as null, which tells Google to remove it: the other kind
  * of start/end (all-day ↔ timed), the description, the repeat, the task tag. Fields we don't
  * manage (location, colour, attendees set in Google) are left alone.
+ * status 'confirmed' changes nothing for a normal event, and restores one deleted in Google
+ * (only sent then on Retry, after AwakeN said it was deleted there but edited here).
  */
 export function toGooglePatch(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE): GoogleEventBody {
   const time = (value: string): GoogleEventTime =>
@@ -100,6 +154,7 @@ export function toGooglePatch(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE)
       ? { date: value, dateTime: null, timeZone: null }
       : { date: null, dateTime: new Date(value).toISOString(), timeZone };
   return {
+    status: 'confirmed',
     summary: event.title,
     description: event.description || null,
     start: time(event.startAt),
@@ -107,5 +162,64 @@ export function toGooglePatch(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE)
     recurrence: toRecurrence(event.recurrenceRule),
     reminders: toReminders(event.reminderMinutes),
     extendedProperties: { private: { awakenKind: event.kind === 'task' ? 'task' : null } },
+  };
+}
+
+/** One changed or cancelled occurrence of a repeating event. Not imported yet (Phase 7b). */
+export function isException(resource: GoogleEventResource): boolean {
+  return Boolean(resource.recurringEventId);
+}
+
+/** Working-location entries ("Home", "Office") aren't events; everything else is shown. */
+export function isImportable(resource: GoogleEventResource): boolean {
+  return !isException(resource) && resource.eventType !== 'workingLocation';
+}
+
+function utcIso(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/**
+ * A Google event the way Phase 6 would have sent it, read back: all-day as day keys (end
+ * exclusive, like Google's), timed as UTC ISO, the recurrence lines joined by newlines,
+ * Google's default reminders as null, and an awakenKind tag of 'task' as a task.
+ * Override reminders of any method count as reminders (they go back as popups).
+ * null when it has no usable start and end (Google never sends that for a live event).
+ */
+export function fromGoogle(resource: GoogleEventResource): ImportedEvent | null {
+  const { start, end } = resource;
+  const allDay = Boolean(start?.date);
+  let startAt: string | null;
+  let endAt: string | null;
+  if (allDay) {
+    startAt = start?.date && DAY_KEY.test(start.date) ? start.date : null;
+    endAt = end?.date && DAY_KEY.test(end.date) ? end.date : null;
+  } else {
+    startAt = utcIso(start?.dateTime);
+    endAt = utcIso(end?.dateTime);
+  }
+  if (!startAt || !endAt || endAt < startAt) return null;
+
+  const reminders = resource.reminders;
+  const reminderMinutes =
+    !reminders || reminders.useDefault
+      ? null
+      : validMinutes(
+          (reminders.overrides ?? []).map((o) => o.minutes).filter((m): m is number => typeof m === 'number'),
+        );
+
+  return {
+    title: resource.summary?.trim() || '(No title)',
+    description: resource.description || null,
+    startAt,
+    endAt,
+    allDay,
+    kind: resource.extendedProperties?.private?.awakenKind === 'task' ? 'task' : 'event',
+    reminderMinutes,
+    recurrenceRule: resource.recurrence?.length ? resource.recurrence.join('\n') : null,
+    // Someone else's invitation, or a special kind of event (birthday, out of office, from Gmail).
+    readOnly: resource.organizer?.self !== true || (resource.eventType ?? 'default') !== 'default',
   };
 }
