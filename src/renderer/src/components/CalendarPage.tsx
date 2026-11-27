@@ -13,7 +13,7 @@ import { errorMessage } from '../lib/format';
 import { CalendarMonth } from './CalendarMonth';
 import { EventDialog } from './EventDialog';
 import { PeriodToolbar } from './PeriodToolbar';
-import { FailedSyncDialog, SyncIndicator } from './SyncStatus';
+import { FailedSyncDialog, SyncIndicator, SyncNowButton } from './SyncStatus';
 import { panelId, tabId, Tabs } from './Tabs';
 import { TimeGrid } from './TimeGrid';
 
@@ -139,6 +139,7 @@ export function CalendarPage({ weekStartsOn, onOpenSettings }: CalendarPageProps
               onOpenSettings={onOpenSettings}
             />
           )}
+          {sync && <SyncNowButton status={sync} />}
           <button type="button" className="button button--primary" aria-keyshortcuts="N" onClick={newEvent}>
             New event
           </button>

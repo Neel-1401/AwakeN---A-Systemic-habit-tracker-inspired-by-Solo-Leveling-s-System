@@ -23,10 +23,26 @@ interface SyncIndicatorProps {
   onOpenSettings(): void;
 }
 
-/** "Synced 2 min ago" / "3 changes waiting" / "1 event failed to sync" in the Calendar bar. */
+/**
+ * "Synced 2 min ago" / "3 changes waiting" / "1 event failed to sync" / "1 sync conflict" in
+ * the Calendar bar.
+ */
 export function SyncIndicator({ status, now, onShowFailed, onOpenSettings }: SyncIndicatorProps) {
   const summary = describeSync(status, now);
   if (!summary) return null;
+  if (summary.tone === 'conflict') {
+    return (
+      <button
+        type="button"
+        className="button button--quiet sync-status"
+        title={summary.title}
+        aria-haspopup="dialog"
+        onClick={onShowFailed}
+      >
+        {summary.text}
+      </button>
+    );
+  }
   if (summary.tone === 'failed' || summary.tone === 'reconnect') {
     return (
       <button
@@ -59,7 +75,32 @@ interface FailedSyncDialogProps {
   onClose(): void;
 }
 
-/** The events Google refused, with the reason and a Retry button each. */
+/** Next to the status: fetches Google's changes now, then sends what's waiting. */
+export function SyncNowButton({ status }: { status: SyncStatus }) {
+  const [busy, setBusy] = useState(false);
+  if (status.connection !== 'on') return null;
+  return (
+    <button
+      type="button"
+      className="button button--quiet sync-now"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        window.api.sync
+          .syncNow()
+          .catch(() => {})
+          .finally(() => setBusy(false));
+      }}
+    >
+      {busy ? 'Syncing…' : 'Sync now'}
+    </button>
+  );
+}
+
+/**
+ * The events Google refused, with the reason and a Retry button each, then the ones changed in
+ * both places, with the note on what was overwritten and a Dismiss button.
+ */
 export function FailedSyncDialog({ status, onClose }: FailedSyncDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<FailedSyncItem[] | null>(null);
@@ -92,6 +133,11 @@ export function FailedSyncDialog({ status, onClose }: FailedSyncDialogProps) {
     window.api.sync.retry(id).catch((caught) => setError(errorMessage(caught)));
   }
 
+  function dismiss(id: string) {
+    setError(null);
+    window.api.sync.dismissNote(id).catch((caught) => setError(errorMessage(caught)));
+  }
+
   return (
     <dialog
       ref={dialogRef}
@@ -103,30 +149,36 @@ export function FailedSyncDialog({ status, onClose }: FailedSyncDialogProps) {
       }}
     >
       <h2 id="sync-dialog-title" className="habit-dialog__title">
-        Not synced to Google Calendar
+        Google Calendar sync
       </h2>
-      {items?.length === 0 && <p className="note">Nothing has failed. Everything is synced or on its way.</p>}
+      {items?.length === 0 && <p className="note">Nothing needs a look. Everything is synced or on its way.</p>}
       {items && items.length > 0 && (
         <ul className="sync-dialog__list">
           {items.map((item) => (
             <li key={item.id} className="sync-dialog__item">
               <div className="sync-dialog__text">
                 <span className="sync-dialog__title">
-                  <WarningIcon />
+                  {!item.conflict && <WarningIcon />}
                   {item.title}
                   {item.deleted && <span className="muted"> (deleted in AwakeN)</span>}
                 </span>
                 <span className="note">{describeWhen(item)}</span>
-                <span className="sync-dialog__error">{item.error}</span>
+                <span className={item.conflict ? 'sync-dialog__note' : 'sync-dialog__error'}>{item.error}</span>
               </div>
-              <button
-                type="button"
-                className="button"
-                disabled={retrying.has(item.id) || status.connection !== 'on'}
-                onClick={() => retry(item.id)}
-              >
-                {retrying.has(item.id) ? 'Retrying…' : 'Retry'}
-              </button>
+              {item.conflict ? (
+                <button type="button" className="button" onClick={() => dismiss(item.id)}>
+                  Dismiss
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={retrying.has(item.id) || status.connection !== 'on'}
+                  onClick={() => retry(item.id)}
+                >
+                  {retrying.has(item.id) ? 'Retrying…' : 'Retry'}
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -140,6 +192,75 @@ export function FailedSyncDialog({ status, onClose }: FailedSyncDialogProps) {
       <div className="habit-dialog__buttons habit-dialog__buttons--end">
         <button type="button" className="button" onClick={onClose}>
           Close
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+interface AccountChangedDialogProps {
+  change: NonNullable<SyncStatus['accountChange']>;
+  onAnswer(unlink: boolean): Promise<void>;
+}
+
+/**
+ * Shown when a different Google account is connected than the one AwakeN's events belong to.
+ * Syncing stays paused until one of the two buttons is chosen; Escape doesn't pick for you.
+ */
+export function AccountChangedDialog({ change, onAnswer }: AccountChangedDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    dialogRef.current?.showModal();
+    cancelRef.current?.focus();
+  }, []);
+
+  function answer(unlink: boolean) {
+    setBusy(true);
+    setError(null);
+    onAnswer(unlink).catch((caught) => {
+      setError(errorMessage(caught));
+      setBusy(false);
+    });
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="habit-dialog"
+      aria-labelledby="account-changed-title"
+      aria-describedby="account-changed-text"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <h2 id="account-changed-title" className="habit-dialog__title">
+        A different Google account
+      </h2>
+      <p id="account-changed-text" className="sync-offer__text">
+        Your events in AwakeN are linked to <strong>{change.linked}</strong>, but you connected{' '}
+        <strong>{change.connected}</strong>. Syncing is paused so nothing goes to the wrong calendar.
+      </p>
+      <ul className="note sync-offer__text account-changed__choices">
+        <li>
+          <strong>Unlink all events</strong>: they stay in AwakeN as local-only events, and nothing changes in either
+          Google account. You can upload them to {change.connected} afterwards.
+        </li>
+        <li>
+          <strong>Cancel</strong>: disconnects {change.connected}. Your events stay linked to {change.linked}.
+        </li>
+      </ul>
+      {error && (
+        <p className="habit-dialog__error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="habit-dialog__buttons habit-dialog__buttons--end">
+        <button ref={cancelRef} type="button" className="button" disabled={busy} onClick={() => answer(false)}>
+          Cancel
+        </button>
+        <button type="button" className="button button--primary" disabled={busy} onClick={() => answer(true)}>
+          Unlink all events
         </button>
       </div>
     </dialog>

@@ -3,8 +3,8 @@ import type { SyncStatus } from '../../../shared/ipc';
 
 export interface SyncSummary {
   text: string;
-  /** failed: opens the list of failed events. reconnect: goes to Settings. */
-  tone: 'failed' | 'reconnect' | 'waiting' | 'synced';
+  /** failed / conflict: opens the list of sync issues. reconnect: goes to Settings. */
+  tone: 'failed' | 'conflict' | 'reconnect' | 'waiting' | 'synced';
   /** Longer wording for the tooltip. */
   title?: string;
 }
@@ -40,6 +40,13 @@ export function describeSync(status: SyncStatus, now: Date): SyncSummary | null 
       title: `Google sign-in expired. ${status.pending > 0 ? `${waiting}. ` : ''}Reconnect in Settings.`,
     };
   }
+  if (status.connection === 'account-changed') {
+    return {
+      text: 'Paused · different Google account',
+      tone: 'reconnect',
+      title: 'Your events are linked to another Google account. Choose what to do in the dialog.',
+    };
+  }
   if (status.failed > 0) {
     return { text: plural(status.failed, 'event failed to sync', 'events failed to sync'), tone: 'failed' };
   }
@@ -47,6 +54,19 @@ export function describeSync(status: SyncStatus, now: Date): SyncSummary | null 
     return status.offline
       ? { text: `${waiting} · offline`, tone: 'waiting', title: 'They’ll go to Google when you’re back online.' }
       : { text: waiting, tone: 'waiting' };
+  }
+  if (status.conflicts > 0) {
+    return {
+      text: plural(status.conflicts, 'sync conflict', 'sync conflicts'),
+      tone: 'conflict',
+      title: 'Changed in AwakeN and in Google Calendar. See which version was kept.',
+    };
+  }
+  if (status.pullError) {
+    return { text: 'Couldn’t check Google for changes', tone: 'waiting', title: `${status.pullError} Tries again in 10 minutes.` };
+  }
+  if (status.offline) {
+    return { text: 'Offline', tone: 'waiting', title: 'Changes from Google arrive when you’re back online.' };
   }
   if (!status.lastSyncedAt) return { text: 'Synced', tone: 'synced' };
   const at = parseISO(status.lastSyncedAt);

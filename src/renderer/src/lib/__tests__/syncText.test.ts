@@ -11,6 +11,11 @@ const base: SyncStatus = {
   offline: false,
   uploadOffer: null,
   localOnly: 0,
+  conflicts: 0,
+  lastPulledAt: null,
+  pullError: null,
+  syncing: false,
+  accountChange: null,
 };
 
 describe('sync status text', () => {
@@ -40,5 +45,25 @@ describe('sync status text', () => {
     expect(describeSync({ ...base, connection: 'off', pending: 1 }, NOW)?.text).toBe(
       '1 change waiting · Google not connected',
     );
+  });
+
+  it('conflicts: shown until dismissed, after failures and waiting changes', () => {
+    expect(describeSync({ ...base, conflicts: 1 }, NOW)).toMatchObject({ text: '1 sync conflict', tone: 'conflict' });
+    expect(describeSync({ ...base, conflicts: 2, pending: 1 }, NOW)?.text).toBe('1 change waiting');
+    expect(describeSync({ ...base, conflicts: 2, failed: 1 }, NOW)?.tone).toBe('failed');
+  });
+
+  it('a refused pull, offline with nothing waiting, and a different account', () => {
+    expect(describeSync({ ...base, pullError: 'Google said: Forbidden' }, NOW)).toMatchObject({
+      text: 'Couldn’t check Google for changes',
+      title: 'Google said: Forbidden Tries again in 10 minutes.',
+    });
+    expect(describeSync({ ...base, offline: true }, NOW)?.text).toBe('Offline');
+    expect(
+      describeSync(
+        { ...base, connection: 'account-changed', accountChange: { linked: 'a@example.com', connected: 'b@example.com' } },
+        NOW,
+      ),
+    ).toMatchObject({ text: 'Paused · different Google account', tone: 'reconnect' });
   });
 });

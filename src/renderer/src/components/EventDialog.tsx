@@ -59,7 +59,14 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
   const repeatChoices: (RepeatChoice | 'none')[] = customRepeat
     ? ['custom']
     : ['none', 'daily', 'weekly', 'weekdays'];
-  const reminderChoices = [...new Set([...REMINDER_PRESETS, ...form.reminderMinutes])].sort((a, b) => a - b);
+  // An invitation (or other event only its organizer can change): shown, but nothing is editable.
+  const readOnly = Boolean(event?.readOnly);
+  // "Google default" is only offered for events that came from Google with its default reminders.
+  const offersGoogleDefault = initial.reminderMinutes === null;
+  const usesGoogleDefault = form.reminderMinutes === null;
+  const minutesOn = form.reminderMinutes ?? [];
+  const reminderChoices = [...new Set([...REMINDER_PRESETS, ...minutesOn])].sort((a, b) => a - b);
+  const conflictNote = event?.syncState !== 'error' ? event?.syncError : null;
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -75,6 +82,7 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
 
   function submit(submitEvent: FormEvent) {
     submitEvent.preventDefault();
+    if (readOnly) return;
     const result = formToEvent(form);
     if (!result.ok) {
       setError(result.error);
@@ -83,11 +91,10 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
     void run(() => onSave(result.value));
   }
 
+  /** Picking a time leaves Google's default reminders for your own. */
   function toggleReminder(minutes: number) {
     set({
-      reminderMinutes: form.reminderMinutes.includes(minutes)
-        ? form.reminderMinutes.filter((m) => m !== minutes)
-        : [...form.reminderMinutes, minutes],
+      reminderMinutes: minutesOn.includes(minutes) ? minutesOn.filter((m) => m !== minutes) : [...minutesOn, minutes],
     });
   }
 
@@ -103,8 +110,14 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
     >
       <form onSubmit={submit} noValidate>
         <h2 id="event-dialog-title" className="habit-dialog__title">
-          {event ? `Edit ${noun}` : `New ${noun}`}
+          {readOnly ? (isTask ? 'Task' : 'Event') : event ? `Edit ${noun}` : `New ${noun}`}
         </h2>
+
+        {readOnly && (
+          <p className="event-dialog__notice">
+            Only the organizer can change this. Open it in Google Calendar to reply or make changes.
+          </p>
+        )}
 
         {event?.syncState === 'error' && (
           <p className="event-dialog__sync-error">
@@ -113,80 +126,83 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
           </p>
         )}
 
-        <label className="field">
-          <span className="field__label">Title</span>
-          <input
-            ref={titleRef}
-            className="input"
-            value={form.title}
-            maxLength={200}
-            placeholder={isTask ? 'e.g. Submit lab report' : 'e.g. Algorithms lecture'}
-            onChange={(e) => set({ title: e.target.value })}
-          />
-        </label>
+        {conflictNote && <p className="event-dialog__notice">{conflictNote}</p>}
 
-        <div className="field">
-          <SegmentedControl<CalendarEvent['kind']>
-            legend="Type"
-            fill
-            name="event-kind"
-            value={form.kind}
-            options={KIND_OPTIONS}
-            onChange={(kind) => set({ kind })}
-          />
-          {isTask && <p className="field__hint">A dated to-do with a tick box. It lasts 30 minutes on the calendar.</p>}
-        </div>
-
-        <fieldset className="field">
-          <legend className="field__label">When</legend>
-          <label className="checkbox">
-            <input type="checkbox" checked={form.allDay} onChange={(e) => set({ allDay: e.target.checked })} />
-            All day
-          </label>
-          <div className="event-dialog__when">
-            <span className="event-dialog__when-label">{isTask ? 'Due' : 'Starts'}</span>
+        <fieldset className="event-dialog__fields" disabled={readOnly}>
+          <label className="field">
+            <span className="field__label">Title</span>
             <input
-              type="date"
+              ref={titleRef}
               className="input"
-              aria-label={isTask ? 'Due date' : 'Start date'}
-              value={form.startDay}
-              onChange={(e) => {
-                // Keep a one-day item one day long when its start date moves.
-                const sameDay = form.endDay === form.startDay;
-                set({ startDay: e.target.value, ...(sameDay ? { endDay: e.target.value } : {}) });
-              }}
+              value={form.title}
+              maxLength={200}
+              placeholder={isTask ? 'e.g. Submit lab report' : 'e.g. Algorithms lecture'}
+              onChange={(e) => set({ title: e.target.value })}
             />
-            {!form.allDay && (
-              <input
-                type="time"
-                className="input input--time"
-                aria-label={isTask ? 'Due time' : 'Start time'}
-                value={form.startTime}
-                onChange={(e) => set({ startTime: e.target.value })}
-              />
-            )}
+          </label>
+
+          <div className="field">
+            <SegmentedControl<CalendarEvent['kind']>
+              legend="Type"
+              fill
+              name="event-kind"
+              value={form.kind}
+              options={KIND_OPTIONS}
+              onChange={(kind) => set({ kind })}
+            />
+            {isTask && <p className="field__hint">A dated to-do with a tick box. It lasts 30 minutes on the calendar.</p>}
           </div>
-          {!isTask && (
+
+          <fieldset className="field">
+            <legend className="field__label">When</legend>
+            <label className="checkbox">
+              <input type="checkbox" checked={form.allDay} onChange={(e) => set({ allDay: e.target.checked })} />
+              All day
+            </label>
             <div className="event-dialog__when">
-              <span className="event-dialog__when-label">Ends</span>
+              <span className="event-dialog__when-label">{isTask ? 'Due' : 'Starts'}</span>
               <input
                 type="date"
                 className="input"
-                aria-label="End date"
-                value={form.endDay}
-                onChange={(e) => set({ endDay: e.target.value })}
+                aria-label={isTask ? 'Due date' : 'Start date'}
+                value={form.startDay}
+                onChange={(e) => {
+                  // Keep a one-day item one day long when its start date moves.
+                  const sameDay = form.endDay === form.startDay;
+                  set({ startDay: e.target.value, ...(sameDay ? { endDay: e.target.value } : {}) });
+                }}
               />
               {!form.allDay && (
                 <input
                   type="time"
                   className="input input--time"
-                  aria-label="End time"
-                  value={form.endTime}
-                  onChange={(e) => set({ endTime: e.target.value })}
+                  aria-label={isTask ? 'Due time' : 'Start time'}
+                  value={form.startTime}
+                  onChange={(e) => set({ startTime: e.target.value })}
                 />
               )}
             </div>
-          )}
+            {!isTask && (
+              <div className="event-dialog__when">
+                <span className="event-dialog__when-label">Ends</span>
+                <input
+                  type="date"
+                  className="input"
+                  aria-label="End date"
+                  value={form.endDay}
+                  onChange={(e) => set({ endDay: e.target.value })}
+                />
+                {!form.allDay && (
+                  <input
+                    type="time"
+                    className="input input--time"
+                    aria-label="End time"
+                    value={form.endTime}
+                    onChange={(e) => set({ endTime: e.target.value })}
+                  />
+                )}
+              </div>
+            )}
         </fieldset>
 
         <label className="field">
@@ -218,15 +234,25 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
         <fieldset className="field">
           <legend className="field__label">Reminders</legend>
           <div className="toggle-chips" role="group" aria-label="Reminders">
+            {offersGoogleDefault && (
+              <button
+                type="button"
+                className="toggle-chip"
+                aria-pressed={usesGoogleDefault}
+                onClick={() => set({ reminderMinutes: usesGoogleDefault ? [] : null })}
+              >
+                Google default
+              </button>
+            )}
             {reminderChoices.map((minutes) => {
-              const on = form.reminderMinutes.includes(minutes);
+              const on = minutesOn.includes(minutes);
               return (
                 <button
                   key={minutes}
                   type="button"
                   className="toggle-chip"
                   aria-pressed={on}
-                  disabled={!on && form.reminderMinutes.length >= MAX_REMINDERS}
+                  disabled={!on && minutesOn.length >= MAX_REMINDERS}
                   onClick={() => toggleReminder(minutes)}
                 >
                   {describeReminder(minutes)}
@@ -234,7 +260,11 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
               );
             })}
           </div>
-          <span className="field__hint">Google Calendar sends these to your phone once the event syncs.</span>
+          <span className="field__hint">
+            {usesGoogleDefault
+              ? 'Uses the default reminders set in Google Calendar.'
+              : 'Google Calendar sends these to your phone once the event syncs.'}
+          </span>
         </fieldset>
 
         <label className="field">
@@ -246,6 +276,7 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
             onChange={(e) => set({ description: e.target.value })}
           />
         </label>
+        </fieldset>
 
         {error && (
           <p className="habit-dialog__error" role="alert">
@@ -253,7 +284,13 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
           </p>
         )}
 
-        {confirmingDelete && event ? (
+        {readOnly ? (
+          <div className="habit-dialog__buttons habit-dialog__buttons--end">
+            <button type="button" className="button" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        ) : confirmingDelete && event ? (
           <div className="habit-dialog__confirm" role="alertdialog" aria-labelledby="event-confirm-text">
             <p id="event-confirm-text">
               Delete “{event.title}”?{event.recurrenceRule ? ' Every repeat is deleted too.' : ''}

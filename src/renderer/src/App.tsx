@@ -3,7 +3,7 @@ import { CalendarPage } from './components/CalendarPage';
 import { HabitsPage } from './components/HabitsPage';
 import { SettingsPage } from './components/SettingsPage';
 import { Sidebar, type Page } from './components/Sidebar';
-import { UploadOfferDialog } from './components/SyncStatus';
+import { AccountChangedDialog, UploadOfferDialog } from './components/SyncStatus';
 import { useSettings } from './hooks/useSettings';
 import { useSyncStatus } from './hooks/useSyncStatus';
 import './App.css';
@@ -44,6 +44,14 @@ export default function App() {
           {loaded && page === 'settings' && <SettingsPage settings={settings} onChange={update} />}
         </div>
       </main>
+      {/* Shown wherever you are, until you choose: syncing waits for it. */}
+      {sync?.accountChange && (
+        <AccountChangedDialog
+          key={`${sync.accountChange.linked}|${sync.accountChange.connected}`}
+          change={sync.accountChange}
+          onAnswer={(unlink) => window.api.sync.resolveAccountChange(unlink)}
+        />
+      )}
       {/* Shown wherever you are, right after connecting Google with events already here. */}
       {sync?.uploadOffer && (
         <UploadOfferDialog

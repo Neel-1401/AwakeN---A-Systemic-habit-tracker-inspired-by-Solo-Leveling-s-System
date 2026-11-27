@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SyncStatus } from '../../../../shared/ipc';
-import { SyncIndicator, UploadOfferDialog } from '../SyncStatus';
+import { AccountChangedDialog, SyncIndicator, SyncNowButton, UploadOfferDialog } from '../SyncStatus';
 
 const NOW = new Date(2026, 10, 22, 15, 30);
 const base: SyncStatus = {
@@ -12,6 +12,11 @@ const base: SyncStatus = {
   offline: false,
   uploadOffer: null,
   localOnly: 0,
+  conflicts: 0,
+  lastPulledAt: null,
+  pullError: null,
+  syncing: false,
+  accountChange: null,
 };
 const noop = () => {};
 const indicator = (status: SyncStatus) =>
@@ -34,6 +39,35 @@ describe('SyncIndicator (Calendar toolbar)', () => {
 
   it('shows nothing when Google isn’t connected', () => {
     expect(indicator({ ...base, connection: 'off' })).toBe('');
+  });
+
+  it('a conflict is a quiet button to the list, without the warning icon', () => {
+    const html = indicator({ ...base, conflicts: 1 });
+    expect(html).toMatch(/^<button/);
+    expect(html).toContain('1 sync conflict');
+    expect(html).not.toContain('sync-warning');
+  });
+});
+
+describe('SyncNowButton', () => {
+  it('only while connected', () => {
+    expect(renderToStaticMarkup(<SyncNowButton status={base} />)).toContain('Sync now');
+    expect(renderToStaticMarkup(<SyncNowButton status={{ ...base, connection: 'needs-reconnect' }} />)).toBe('');
+  });
+});
+
+describe('AccountChangedDialog', () => {
+  it('names both accounts and offers Unlink all events or Cancel', () => {
+    const html = renderToStaticMarkup(
+      <AccountChangedDialog
+        change={{ linked: 'old@example.com', connected: 'new@example.com' }}
+        onAnswer={() => Promise.resolve()}
+      />,
+    );
+    expect(html).toContain('old@example.com');
+    expect(html).toContain('new@example.com');
+    expect(html).toContain('Unlink all events');
+    expect(html).toContain('Cancel');
   });
 });
 
