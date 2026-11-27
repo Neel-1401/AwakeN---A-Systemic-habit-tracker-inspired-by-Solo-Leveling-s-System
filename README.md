@@ -15,7 +15,7 @@ Everything is stored locally in SQLite. There's no account and no server.
 
 ## Where it's at
 
-Early. I'm building it in phases. The first six are done; pulling changes back from Google Calendar is next.
+Early. I’m building it in phases. The first six are done, and Phase 7 (pulling changes back from Google Calendar) is half done.
 
 - [x] **1. Foundation**: Electron + React + TypeScript, the SQLite schema, and IPC between the
       window and the database
@@ -37,7 +37,11 @@ Early. I'm building it in phases. The first six are done; pulling changes back f
       this computer, a clear "sign-in expired" state with Reconnect. No events are synced yet.
 - [x] **6. Push events to Google Calendar**: new, changed and deleted events and tasks go to my
       primary calendar with their reminders; works offline and catches up later
-- [ ] 7. Pull changes back from Google
+- [ ] **7. Pull changes back from Google**, in two steps:
+  - [x] 7a. Pull from my primary calendar (incremental, with a full re-sync when Google asks),
+        conflicts settled by the newer change with a note, invitations read-only, and a guard
+        against switching Google accounts
+  - [ ] 7b. One-day changes to repeating events, task ticks synced, sync details in Settings
 - [ ] 8. Polish and installers
 
 If you run it now, the Habits page has three tabs:
@@ -70,11 +74,11 @@ forgets the sign-in. Your events in AwakeN stay as they are. If Google stops acc
 sign-in (you removed access, or the Google project is in Testing mode, where sign-ins expire
 after about 7 days), Settings says "Google sign-in expired" and offers **Reconnect**.
 
-### Syncing to Google Calendar
+### Syncing with Google Calendar
 
-While Google is connected, every event and task you create, edit or delete in AwakeN is sent to
-your **primary** Google calendar. It's one way for now: changes made in Google don't come back
-until Phase 7.
+While Google is connected, AwakeN and your **primary** Google calendar stay in step both ways:
+every event and task you create, edit or delete in AwakeN is sent to Google, and changes made in
+Google (on your phone, say) come back.
 
 - **What's sent**: title, description, start and end (timed events in the Asia/Kolkata time zone,
   all-day events as dates), the repeat rule (including a custom one set in Google), and each
@@ -88,9 +92,32 @@ until Phase 7.
 - **Offline**: everything keeps working. Changes wait and go up once the internet is back (it
   retries after 15 s, 30 s, 1 min, then every 2 min).
 - **Safe by default**: AwakeN only changes or deletes a Google event if it's still the version
-  AwakeN last saw there. If you changed it in Google in the meantime, AwakeN leaves it alone and
-  marks the event as failed; Phase 7 will sort those out. A delete is kept in AwakeN's database
-  until Google confirms it.
+  AwakeN last saw there. A delete is kept in AwakeN's database until Google confirms it.
+
+**Coming back from Google** (Phase 7a):
+
+- **When**: at start-up, every 10 minutes, when the computer wakes, and with **Sync now** next to
+  the toolbar status. Each sync fetches Google's changes first, then sends AwakeN's.
+- **What**: the first sync fetches everything from a year ago onward; after that only what
+  changed (Google's sync token). If Google says the token has expired, AwakeN does a full sync
+  again. Nothing in AwakeN is wiped for that; events are updated in place.
+- **New, changed, deleted**: new Google events appear in AwakeN, changes replace AwakeN's copy,
+  and events deleted in Google are deleted here (kept in the database, as with any delete).
+  Google's default reminders show as **Google default** in the event dialog, and AwakeN tasks
+  come back as tasks.
+- **Invitations** (events someone else organizes, and Google's special events such as birthdays)
+  are shown read-only: change them or reply in Google Calendar. AwakeN never sends them back.
+- **Changed in both places**: the newer change wins (Google's last-changed time against yours).
+  The other version isn't lost silently: the event keeps a short note saying what was overwritten,
+  the toolbar shows "1 sync conflict", and the list has a **Dismiss** button for each note.
+  Edited here but deleted in Google: it's never dropped. It's marked failed, and **Retry** puts it
+  back in Google (or delete it in AwakeN).
+- **Not yet**: one-day changes to a repeating event made in Google (moving or cancelling just one
+  occurrence) aren't imported; the series shows as it is. That's Phase 7b.
+- **A different Google account**: if you connect an account other than the one your events are
+  linked to, syncing pauses and AwakeN asks: **Unlink all events** (they stay in AwakeN, local
+  only, nothing changes in either Google account; then the usual upload offer) or **Cancel**
+  (disconnects the new account).
 - **Connecting with events already in AwakeN**: it asks once, "Upload N existing events to
   Google Calendar?" With **Not now** they stay on this computer; Settings has an **Upload to
   Google** button for later. Nothing syncs while Google isn't connected.
