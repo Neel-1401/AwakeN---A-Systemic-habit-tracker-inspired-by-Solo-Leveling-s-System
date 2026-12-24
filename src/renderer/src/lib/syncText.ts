@@ -12,7 +12,7 @@ export interface SyncSummary {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** "3:05 pm" */
-export const clock12 = (date: Date) => format(date, 'h:mm a').toLowerCase();
+export const clock12 = (date: Date) => format(date, 'h:mm a');
 
 /** "just now", "2 min ago", "at 3:05 pm" (today), "on 21 Nov at 3:05 pm". */
 export function syncedAgo(at: Date, now: Date): string {

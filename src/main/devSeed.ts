@@ -10,10 +10,10 @@ import { createHabit } from './db/repositories/habits';
 const HISTORY_DAYS = 120;
 
 const SAMPLE_HABITS: (HabitInput & { chance: number })[] = [
-  { name: 'Code for an hour', color: '#4F7A6B', frequency: 'daily', reminderTime: '21:00', chance: 0.8 },
-  { name: 'Gym', color: '#A0674B', frequency: 'weekdays', weekdays: [1, 3, 5], reminderTime: '18:00', chance: 0.75 },
-  { name: 'Read 20 pages', color: '#5B6F8C', frequency: 'daily', reminderTime: null, chance: 0.6 },
-  { name: 'Edit one video', color: '#7D5A7A', frequency: 'weekly', reminderTime: null, chance: 0.7 },
+  { name: 'Code for an hour', color: '#4F7A6B', area: 'coding', frequency: 'daily', reminderTime: '21:00', chance: 0.8 },
+  { name: 'Gym', color: '#A0674B', area: 'gym', frequency: 'weekdays', weekdays: [1, 3, 5], reminderTime: '18:00', chance: 0.75 },
+  { name: 'Read 20 pages', color: '#5B6F8C', area: 'mind', frequency: 'daily', reminderTime: null, chance: 0.6 },
+  { name: 'Edit one video', color: '#7D5A7A', area: 'career', frequency: 'weekly', reminderTime: null, chance: 0.7 },
 ];
 
 /** A small seeded random generator, so the sample history looks the same every time. */

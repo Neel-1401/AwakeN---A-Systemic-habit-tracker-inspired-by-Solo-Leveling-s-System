@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { AREAS, guessArea, type AreaId } from '../../../core/areas';
 import type { WeekStartsOn } from '../../../core/dates';
-import { DEFAULT_HABIT_COLOR, HABIT_COLORS, type HabitColor } from '../../../core/palette';
+import { DEFAULT_HABIT_COLOR } from '../../../core/palette';
 import type { Habit } from '../../../core/types';
 import type { HabitInput } from '../../../shared/ipc';
 import { errorMessage, orderedWeekdays, WEEKDAY_NAMES, WEEKDAY_SHORT } from '../lib/format';
+import { Icon } from './Icon';
 import { SegmentedControl } from './SegmentedControl';
 import './HabitDialog.css';
 
 interface HabitDialogProps {
   /** The habit being edited, or undefined when adding a new one. */
   habit?: Habit;
+  /** The part a new habit starts in, when it's added from the hexagon. */
+  defaultArea?: AreaId;
   weekStartsOn: WeekStartsOn;
   onClose(): void;
   onSave(input: HabitInput): Promise<void>;
@@ -25,12 +29,14 @@ const REPEAT_OPTIONS = [
 
 const DEFAULT_REMINDER = '20:00';
 
-export function HabitDialog({ habit, weekStartsOn, onClose, onSave, onArchive, onDelete }: HabitDialogProps) {
+export function HabitDialog({ habit, defaultArea, weekStartsOn, onClose, onSave, onArchive, onDelete }: HabitDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(habit?.name ?? '');
-  const [color, setColor] = useState<HabitColor>(habit?.color ?? DEFAULT_HABIT_COLOR);
+  // Until you pick a part, the habit's name suggests one.
+  const [chosenArea, setArea] = useState<AreaId | null>(habit?.area ?? defaultArea ?? null);
+  const area = chosenArea ?? guessArea(name);
   const [frequency, setFrequency] = useState<Habit['frequency']>(habit?.frequency ?? 'daily');
   const [weekdays, setWeekdays] = useState<number[]>(habit?.weekdays ?? []);
   const [remind, setRemind] = useState(Boolean(habit?.reminderTime));
@@ -67,7 +73,9 @@ export function HabitDialog({ habit, weekStartsOn, onClose, onSave, onArchive, o
     void run(() =>
       onSave({
         name: name.trim(),
-        color,
+        // Habits take their part's colour now. The old choice is kept in case it's wanted again.
+        color: habit?.color ?? DEFAULT_HABIT_COLOR,
+        area,
         frequency,
         weekdays: frequency === 'weekdays' ? weekdays : undefined,
         reminderTime: remind ? reminderTime : null,
@@ -108,27 +116,26 @@ export function HabitDialog({ habit, weekStartsOn, onClose, onSave, onArchive, o
           />
         </label>
 
-        <fieldset className="field">
-          <legend className="field__label">Colour</legend>
-          <div className="swatches">
-            {HABIT_COLORS.map((swatch) => (
-              <label key={swatch.hex} className="swatch" style={{ '--swatch': swatch.hex } as CSSProperties}>
-                <input
-                  type="radio"
-                  name="habit-color"
-                  checked={color === swatch.hex}
-                  onChange={() => setColor(swatch.hex)}
-                  aria-label={swatch.name}
-                />
-                <span className="swatch__dot" aria-hidden="true">
-                  <svg viewBox="0 0 16 16">
-                    <path d="M4 8.5l2.5 2.5L12 5.5" />
-                  </svg>
-                </span>
-              </label>
+        <div className="field" role="group" aria-labelledby="habit-area">
+          <span id="habit-area" className="field__label">
+            Part of
+          </span>
+          <div className="toggle-chips">
+            {AREAS.map(({ id, name: label }) => (
+              <button
+                key={id}
+                type="button"
+                className="toggle-chip"
+                aria-pressed={area === id}
+                style={{ '--habit': `var(--area-${id})` } as CSSProperties}
+                onClick={() => setArea(id)}
+              >
+                <span className="dot" aria-hidden="true" />
+                {label}
+              </button>
             ))}
           </div>
-        </fieldset>
+        </div>
 
         <div className="field">
           <SegmentedControl<Habit['frequency']>
@@ -213,6 +220,7 @@ export function HabitDialog({ habit, weekStartsOn, onClose, onSave, onArchive, o
                   disabled={busy}
                   onClick={() => void run(() => onArchive(habit.id))}
                 >
+                  <Icon name="archive" />
                   Archive
                 </button>
                 <button
@@ -221,6 +229,7 @@ export function HabitDialog({ habit, weekStartsOn, onClose, onSave, onArchive, o
                   disabled={busy}
                   onClick={() => setConfirmingDelete(true)}
                 >
+                  <Icon name="trash" />
                   Delete
                 </button>
               </div>
@@ -230,6 +239,7 @@ export function HabitDialog({ habit, weekStartsOn, onClose, onSave, onArchive, o
                 Cancel
               </button>
               <button type="submit" className="button button--primary" disabled={!canSave}>
+                <Icon name="save" />
                 Save habit
               </button>
             </div>

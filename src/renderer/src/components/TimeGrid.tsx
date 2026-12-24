@@ -142,7 +142,7 @@ export function TimeGrid({
           <div className="time-grid__hours" aria-hidden="true">
             {HOURS.map((hour) => (
               <span key={hour} style={{ top: hour * HOUR_PX }}>
-                {hour === 0 ? '' : format(new Date(2000, 0, 1, hour), 'h a').toLowerCase()}
+                {hour === 0 ? '' : format(new Date(2000, 0, 1, hour), 'h a')}
               </span>
             ))}
           </div>

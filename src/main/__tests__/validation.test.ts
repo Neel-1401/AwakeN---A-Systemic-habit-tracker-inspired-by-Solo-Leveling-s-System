@@ -32,6 +32,8 @@ describe('parseHabitInput', () => {
 
   it('only accepts the eight palette colours', () => {
     expect(() => parseHabitInput({ ...valid, color: '#FF0000' })).toThrow('Unknown colour');
+    expect(() => parseHabitInput({ ...valid, area: 'cooking' })).toThrow('Unknown part');
+    expect(parseHabitInput({ ...valid, area: 'gym' }).area).toBe('gym');
     expect(() => parseHabitInput({ ...valid, color: '#a0674b' })).toThrow('Unknown colour');
     for (const color of ['#4F7A6B', '#5B6F8C', '#A3843A', '#7D5A7A', '#3D7C84', '#A35C67', '#6E6E6E']) {
       expect(parseHabitInput({ ...valid, color }).color).toBe(color);

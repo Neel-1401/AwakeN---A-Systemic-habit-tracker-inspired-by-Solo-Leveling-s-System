@@ -1,30 +1,80 @@
 /*
- * Design tokens. Every colour, size and duration in the app comes from here.
- * The theme setting is applied by the main process (nativeTheme.themeSource), which also
- * decides what prefers-color-scheme reports, so this media query covers system, light and dark.
+ * Design tokens. The first block is worked out from the five theme colours by src/core/theme.ts;
+ * hooks/useTheme.ts replaces these values as soon as the app starts. What's written here is the
+ * Default profile in dark, so the very first paint already looks right.
  */
+@font-face {
+  font-family: Inter;
+  src: url('../assets/fonts/inter.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/jetbrains-mono.woff2') format('woff2');
+  font-weight: 100 800;
+}
+
+/* How strongly the glass under the pointer is lit. Registered so it can fade. */
+@property --gl {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 :root {
   color-scheme: light dark;
 
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --border: #e5e5e5;
-  --text: #1a1a1a;
-  --muted: #737373;
-  --cell: #eeeeec;
-  --hover: #f4f4f3;
-  --accent: #4f7a6b;
-  --accent-tint: #e2ebe7;
-  --danger: #a3483f;
-  --danger-tint: #f4e3e0;
-  --on-fill: #ffffff; /* text and icons on top of accent or habit colours */
+  --back: #000405; /* the page behind everything */
+  --surface: #080d0e;
+  --solid: #080d0e; /* cards without glass, and dialogs’ base */
+  --border: #323938;
+  --line: #2a2f2f;
+  --line2: #4f5756; /* stronger border */
+  --cell: #222727;
+  --hover: #222727;
+  --text: #f0fdfa;
+  --muted: #b2bdba;
+  --accent: #5eead4;
+  --fill: #0e7490;
+  --on-button: #f0fdfa; /* text on --fill */
+  --on-fill: #000405; /* text on --accent and the parts’ colours */
+  --danger: #ff2600;
+  --spark: #ff2600; /* the raw spark colour */
+  --tint: #182927;
+  --g0: #021116; /* g0 to g3: the banner’s moving gradient */
+  --g1: #0c637b;
+  --g2: #073c4b;
+  --g3: #245b54;
+  --c1: #084251; /* c1, c2: the avatar */
+  --c2: #0e7490;
+  --area-gym: #ff2600;
+  --area-mind: #529db0;
+  --area-studies: #5eead4;
+  --area-coding: #f0fdfa;
+  --area-ai: #3cb8b7;
+  --area-career: #f88d78;
 
-  --font: Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-base: 13px;
+  /* Shades of the button colour, from the top of the gradient to the pressed state. */
+  --button-0: color-mix(in srgb, var(--fill) 80%, #fff);
+  --button-1: color-mix(in srgb, var(--fill) 90%, #fff);
+  --button-2: color-mix(in srgb, var(--fill) 88%, #000);
+  --button-3: color-mix(in srgb, var(--fill) 76%, #000);
+  --ghost: color-mix(in srgb, var(--accent) 13%, transparent);
+  --ghost-hover: color-mix(in srgb, var(--accent) 22%, transparent);
+  --ring: color-mix(in srgb, var(--fill) 78%, var(--text));
+  --danger-tint: color-mix(in srgb, var(--danger) 15%, transparent);
+  --track: rgb(255 255 255 / 0.08);
+  --thumb: rgb(255 255 255 / 0.17);
+  --shade: rgb(0 0 0 / 0.66);
+  --glow: 0 0 8px var(--back), 0 0 3px var(--back); /* keeps text readable on the background */
+
+  --font: Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
   --text-md: 14px;
-  --text-lg: 24px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -34,27 +84,20 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  --radius: 7px; /* buttons, inputs */
-  --radius-sm: 5px; /* small cells */
-  --radius-card: 10px;
-  --radius-dialog: 12px;
-  --sidebar-width: 208px;
-  --content-width: 940px;
+  --radius: 10px; /* buttons, inputs */
+  --radius-sm: 6px; /* small cells */
+  --radius-card: 20px;
   --fade: 150ms ease;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-turn: cubic-bezier(0.6, 0, 0.12, 1); /* the hexagon tipping and turning */
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    --bg: #111111;
-    --surface: #181818;
-    --border: #2a2a2a;
-    --text: #ededed;
-    --muted: #8a8a8a;
-    --cell: #242424;
-    --hover: #1f1f1f;
-    --accent-tint: #1e2c27;
-    --danger: #c46a60;
-    --danger-tint: #35221f;
+    --track: rgb(0 0 0 / 0.06);
+    --thumb: #fff;
+    --shade: rgb(8 24 48 / 0.45);
   }
 }
 

@@ -1,12 +1,16 @@
+import type { AreaId } from '../core/areas';
 import type { WeekStartsOn } from '../core/dates';
 import type { HabitColor } from '../core/palette';
 import type { RepeatChoice } from '../core/recurrence';
+import type { Look } from '../core/theme';
 import type { CalendarEvent, Habit, HabitLog } from '../core/types';
 
 /** What the New/Edit habit dialog sends. Create and update take the same shape. */
 export interface HabitInput {
   name: string;
   color: HabitColor;
+  /** The part of the hexagon. null: none. Left out of an update: keeps the one it has. */
+  area?: AreaId | null;
   frequency: Habit['frequency'];
   /** Required (and non-empty) when frequency is 'weekdays', ignored otherwise. */
   weekdays?: number[];
@@ -64,6 +68,8 @@ export interface AppSettings {
   habitsView: HabitsView;
   /** Show desktop notifications for habit reminders. */
   habitNotifications: boolean;
+  /** Colours, colour profiles and effects. Always sent and saved whole. */
+  look: Look;
 }
 
 /**

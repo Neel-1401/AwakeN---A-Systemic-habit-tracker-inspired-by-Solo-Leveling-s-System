@@ -29,22 +29,33 @@ That's the whole app. No notes, no XP, no ranks, no AI chatbot. Those can come l
 
 Every table uses UUID primary keys plus `createdAt`, `updatedAt`, and `deletedAt` (soft delete).
 
-## 3. Design: minimal, low colour
+## 3. Design: the hexagon (final, decided 2026-12-24)
 
-- Neutral greys only, plus **one** muted accent used for "done" states and the current day.
-- Light theme by default with a dark theme toggle (follow the OS setting).
-  - Light: background `#FAFAFA`, surface `#FFFFFF`, border `#E5E5E5`, text `#1A1A1A`, muted `#737373`
-  - Dark: background `#111111`, surface `#181818`, border `#2A2A2A`, text `#EDEDED`, muted `#8A8A8A`
-  - Accent (both themes): `#4F7A6B` (muted green)
-- One typeface: Inter (or the system UI font). No decorative fonts, no gradients, no glows, no shadows, no animations except simple 150 ms fades.
-- Flat cards with 1px borders, generous whitespace, small type. It should feel like a quiet notebook.
-- Left sidebar with two items: **Habits** and **Calendar**, plus a small Settings link at the bottom.
+This replaces the first "quiet notebook" design. The look is settled: don't restyle it unless I ask.
+
+- **Pages:** Core (the first page), Habits, Calendar, Stats, Settings. Separate floating buttons with
+  the nav in the middle; at 700px wide or less it all moves to the bottom.
+- **Core:** a hexagon of six parts of life: Gym, Mind, Studies, Coding, AI, Career
+  (`src/core/areas.ts`). Dust fills each part up to its score. Picking a part tips the hexagon back
+  and projects that part's card above it as a hologram. The middle opens Stats.
+- **Colours:** a theme is five colours (background, highlight, buttons, spark, text).
+  `src/core/theme.ts` works out every other colour and keeps text readable, so never hard-code a
+  colour in CSS: use the variables in `styles/tokens.css`. Colour profiles are saved in Settings.
+- Dark by default; light and "System" work too.
+- **Habits take their part's colour** (`habitColor()`), not one of their own.
+- Fonts: Inter, and JetBrains Mono for keys and colour codes. Both are bundled, so nothing loads
+  from the internet. Icons are Remix Icon shapes in `components/Icon.tsx`.
+- Frosted glass cards, a moving dotted background and the dust can each be switched off.
 - Fully keyboard-usable; respect `prefers-reduced-motion`.
+- **Times are always 12-hour with AM/PM** ("5:00 PM").
+- **Speed rules for the animations:** draw many small things on a WebGL canvas, not as elements;
+  animate only `transform` and `opacity`; don't read sizes from the page mid-animation; no live blur
+  on phones.
 
 ## 4. Data model
 
 ```
-Habit      { id, name, frequency: 'daily' | 'weekdays' | 'weekly', weekdays?: number[], archivedAt? }
+Habit      { id, name, area?: 'gym' | 'mind' | 'studies' | 'coding' | 'ai' | 'career', frequency: 'daily' | 'weekdays' | 'weekly', weekdays?: number[], archivedAt? }
 HabitLog   { id, habitId, date (YYYY-MM-DD), completedAt }     // one row per habit per day
 Event      { id, title, description?, startAt, endAt, allDay, kind: 'event' | 'task',
              completedAt?, reminderMinutes: number[], recurrenceRule?,
@@ -83,13 +94,16 @@ Streaks are derived from `HabitLog`, never stored.
 
 ## 7. Settings (small)
 - Google connect/disconnect and sync status
-- Theme (system, light, dark), week starts on (Mon/Sun)
+- Theme (system, light, dark), colours and colour profiles, effects, week starts on (Mon/Sun)
 - Export all data as JSON; show the database file location
 
 ## 8. Non-goals (do not build)
 Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPhone app, Play Store release, analytics, plugins, sharing/inviting attendees, multiple Google accounts.
 
 ## 9. Build phases (stop and wait for me after each)
+
+**Status, 24 Dec 2026:** Phases 1-6, 7a and the final UI (section 3) are done. Next: 7b, 7c, then 8a-8d,
+which finishes the Windows app. Then 9 and 10. New work branches off `final-ui`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -102,12 +116,13 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
    - 7b. One-day changes to repeating events.
    - 7c. Task ticks synced, sync details in Settings.
 8. **Polish:** stop after each part.
-   - 8a. Speed: the desktop items in section 13.
+   - 8a. Speed: the desktop items in section 13. The final UI added two more places that load events
+     (App and search), so include them in "reload only when events changed".
    - 8b. Empty states, error messages, JSON export, database location in Settings, keyboard shortcuts.
    - 8c. Tray icon and launch-at-login; closing the window keeps reminders and sync running.
    - 8d. Windows installer with `electron-builder`.
 9. **Android app:** see section 12. Stop after each part.
-   - 9a. Capacitor project, app icon, and phone layouts (bottom bar instead of the sidebar, Day view by default). Installs and opens on my phone; no real data yet.
+   - 9a. Capacitor project, app icon, and phone layouts (mostly done: the UI already switches at 700px). Installs and opens on my phone; no real data yet.
    - 9b. Local SQLite on the phone and everything offline: habits, streaks, history, calendar.
    - 9c. Habit reminders as Android notifications.
    - 9d. Google sign-in and calendar sync on the phone.
@@ -142,6 +157,9 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
   go through client.request() with our own small types. (Decided in Phase 5, 2026-11-20.)
 - Tray icon and launch-at-login are deferred to Phase 8. Until then, closing the window quits
   the app and habit reminders stop.
+- **Final UI (2026-12-24):** section 3 above. `habits.area` (migration 0006) says which part a habit
+  is in; NULL means not sorted yet, and Core offers to sort those. The old per-habit colour is still
+  stored but no longer shown. The whole look (colours, profiles, effects) is one JSON setting, `look`.
 - Android is in scope, as an installed app and not a webpage (decided 2026-12-23). My phone is
   Android. Capacitor was chosen over React Native because it reuses the existing React screens.
 

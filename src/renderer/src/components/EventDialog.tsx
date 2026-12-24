@@ -4,6 +4,7 @@ import type { RepeatChoice } from '../../../core/recurrence';
 import type { CalendarEvent } from '../../../core/types';
 import type { EventInput } from '../../../shared/ipc';
 import { errorMessage } from '../lib/format';
+import { Icon } from './Icon';
 import { SegmentedControl } from './SegmentedControl';
 import { WarningIcon } from './SyncStatus';
 import './HabitDialog.css';
@@ -319,6 +320,7 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
                   disabled={busy}
                   onClick={() => setConfirmingDelete(true)}
                 >
+                  <Icon name="trash" />
                   Delete
                 </button>
               </div>
@@ -328,6 +330,7 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
                 Cancel
               </button>
               <button type="submit" className="button button--primary" disabled={busy}>
+                <Icon name="save" />
                 Save {noun}
               </button>
             </div>

@@ -12,7 +12,7 @@ body,
 }
 
 body {
-  background: var(--bg);
+  background: var(--back);
   color: var(--text);
   font-family: var(--font);
   font-size: var(--text-base);
@@ -27,11 +27,25 @@ p {
   margin: 0;
 }
 
+h1,
+h2,
+h3 {
+  font-weight: 500;
+}
+
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
+}
+
+button,
+input,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button {
@@ -47,6 +61,15 @@ button:disabled {
   outline-offset: 2px;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -59,92 +82,290 @@ button:disabled {
   border: 0;
 }
 
+/* Icons are filled shapes that follow the text colour. A part's icon uses the part's colour. */
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.area-icon {
+  fill: var(--h);
+}
+
 /* Buttons */
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  height: 30px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line2);
   border-radius: var(--radius);
   background: var(--surface);
-  font-size: var(--text-base);
-  transition: background-color var(--fade), border-color var(--fade);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color var(--fade), border-color var(--fade), color var(--fade);
+}
+
+.button:has(> .icon:first-child) {
+  padding-left: 9px;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--hover);
+  border-color: color-mix(in srgb, var(--line2) 60%, var(--text));
+  background: color-mix(in srgb, var(--surface) 88%, var(--text));
+}
+
+.button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--surface) 80%, var(--text));
 }
 
 .button:disabled {
   color: var(--muted);
 }
 
+/* The lighter gradient sits on top and fades in on hover, since gradients can't fade themselves. */
 .button--primary {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  isolation: isolate;
+  overflow: hidden;
+  border: 0;
+  background: linear-gradient(var(--button-1), var(--button-2));
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 0 0 1px var(--button-1);
+  color: var(--on-button);
 }
 
-.button--primary:hover:not(:disabled),
-.button--danger:hover:not(:disabled) {
-  opacity: 0.88;
+.button--primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--button-0), var(--button-1));
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+
+.button--primary:hover:not(:disabled) {
+  background: linear-gradient(var(--button-1), var(--button-2));
+}
+
+.button--primary:hover:not(:disabled, :active)::before {
+  opacity: 1;
+}
+
+.button--primary:active:not(:disabled) {
+  background: linear-gradient(var(--button-2), var(--button-3));
 }
 
 .button--primary:disabled {
-  opacity: 0.5;
-  color: var(--bg);
+  background: var(--track);
+  box-shadow: none;
+  color: var(--muted);
 }
 
 .button--danger {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--on-fill);
+  border: 0;
+  background: linear-gradient(
+    color-mix(in srgb, var(--spark) 80%, #000),
+    color-mix(in srgb, var(--spark) 68%, #000)
+  );
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+  color: #fff;
+}
+
+.button--danger:hover:not(:disabled) {
+  background: linear-gradient(
+    color-mix(in srgb, var(--spark) 84%, #000),
+    color-mix(in srgb, var(--spark) 76%, #000)
+  );
 }
 
 .button--quiet {
   border-color: transparent;
-  background: transparent;
-  color: var(--muted);
+  background: var(--ghost);
+  box-shadow: none;
+  color: var(--accent);
 }
 
 .button--quiet:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
+  border-color: transparent;
+  background: var(--ghost-hover);
 }
 
 .button--danger-text {
+  background: var(--danger-tint);
   color: var(--danger);
+}
+
+.button--danger-text:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 25%, transparent);
+}
+
+/* A row of buttons where one is chosen */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: linear-gradient(var(--track), var(--track)), var(--solid);
+}
+
+.seg button {
+  flex: 1;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background-color 200ms, color 200ms;
+}
+
+.seg button:hover {
+  color: var(--text);
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--thumb);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.16);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Inputs */
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--cell);
+}
+
+.input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--line2) 60%, var(--text));
+}
+
+.input:focus-visible {
+  outline-offset: 0;
+}
+
+.input:disabled {
+  color: var(--muted);
+}
+
+.input--time {
+  width: 130px;
+}
+
+.input option {
+  background: var(--solid);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field__label {
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.form-error {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+/* Checkboxes drawn as switches */
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.checkbox input {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border-radius: 99px;
+  background: var(--thumb);
+  appearance: none;
+  cursor: pointer;
+}
+
+.checkbox input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(#fff 44%, #e9ebee);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+  transition: transform 200ms;
+}
+
+.checkbox input:checked {
+  background: linear-gradient(var(--button-1), var(--button-2));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+.checkbox input:checked::after {
+  transform: translateX(18px);
 }
 
 /* Cards and sections */
 .card {
+  position: relative;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
 .section-title {
-  margin: var(--space-1) 2px var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  margin: 0 2px var(--space-2);
+  font-size: 14px;
+  font-weight: 500;
+  text-shadow: var(--glow);
 }
 
 /* A section title with a hint on the right, e.g. "Due today ... Click a day to fill it in". */
 .section-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
 }
 
 .note {
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+.section-head > .note {
+  text-shadow: var(--glow);
 }
 
 .muted {
@@ -154,10 +375,10 @@ button:disabled {
 /* A habit's colour dot. Set --habit on a parent. */
 .dot {
   flex: none;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--habit, var(--accent));
+  background: var(--habit, var(--h, var(--accent)));
 }
 
 .error-banner {
@@ -167,10 +388,9 @@ button:disabled {
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--danger);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius);
   margin-bottom: var(--space-4);
-  background: var(--danger-tint);
-  color: var(--text);
+  background: color-mix(in srgb, var(--danger) 15%, var(--solid));
 }
 
 @keyframes fade-in {
@@ -180,20 +400,25 @@ button:disabled {
 }
 
 .fade-in {
-  animation: fade-in var(--fade);
+  animation: fade-in 180ms;
 }
 
 /* Keyboard keys in hints, e.g. <kbd>N</kbd>. */
 kbd {
-  display: inline-block;
-  min-width: 18px;
-  padding: 0 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 0 6px;
+  border: 1px solid var(--line2);
+  border-radius: 5px;
   background: var(--surface);
-  color: var(--text);
-  font-family: inherit;
-  font-size: var(--text-xs);
-  line-height: 16px;
-  text-align: center;
+  color: var(--muted);
+  font: 500 12px/20px var(--font-mono);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

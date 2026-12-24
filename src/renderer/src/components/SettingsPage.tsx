@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import type { WeekStartsOn } from '../../../core/dates';
+import type { Look } from '../../../core/theme';
 import type { AppSettings, ThemeSetting } from '../../../shared/ipc';
 import { useGoogle } from '../hooks/useGoogle';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 import { errorMessage } from '../lib/format';
+import { ColourProfiles } from './ColourTools';
 import { GoogleSection } from './GoogleSection';
+import { Icon } from './Icon';
 import { SegmentedControl } from './SegmentedControl';
 
 interface SettingsPageProps {
   settings: AppSettings;
   onChange(changes: Partial<AppSettings>): Promise<void>;
+  onEditColours(): void;
+  notify(message: string, undoTo?: Look): void;
 }
 
 const THEME_OPTIONS = [
@@ -23,7 +28,13 @@ const WEEK_OPTIONS = [
   { value: 0, label: 'Sunday' },
 ] as const satisfies readonly { value: WeekStartsOn; label: string }[];
 
-export function SettingsPage({ settings, onChange }: SettingsPageProps) {
+const EFFECTS = [
+  { key: 'movingBackground', label: 'Moving background' },
+  { key: 'dust', label: 'Dust effects' },
+  { key: 'glass', label: 'Frosted glass cards' },
+] as const;
+
+export function SettingsPage({ settings, onChange, onEditColours, notify }: SettingsPageProps) {
   const [error, setError] = useState<string | null>(null);
 
   function change(changes: Partial<AppSettings>) {
@@ -31,10 +42,13 @@ export function SettingsPage({ settings, onChange }: SettingsPageProps) {
     onChange(changes).catch((caught) => setError(errorMessage(caught)));
   }
 
+  const { look } = settings;
+  const changeLook = (changes: Partial<Look>) => change({ look: { ...look, ...changes } });
+
   return (
     <div className="fade-in">
-      <header className="page-header">
-        <h1 className="page-header__title">Settings</h1>
+      <header className="page-title">
+        <h1>Settings</h1>
       </header>
 
       {error && (
@@ -44,6 +58,7 @@ export function SettingsPage({ settings, onChange }: SettingsPageProps) {
       )}
 
       <section className="card settings-card">
+        <h2>Look</h2>
         <SegmentedControl<ThemeSetting>
           legend="Theme"
           name="theme"
@@ -51,6 +66,36 @@ export function SettingsPage({ settings, onChange }: SettingsPageProps) {
           options={THEME_OPTIONS}
           onChange={(theme) => change({ theme })}
         />
+        <div className="settings-row">
+          <div>
+            <h3>Colours</h3>
+            <p className="muted settings-hint">Try your own five colours, or paste a Coolors link.</p>
+          </div>
+          <button type="button" className="button" onClick={onEditColours}>
+            <Icon name="palette" />
+            Edit colours
+          </button>
+        </div>
+        <div className="settings-field">
+          {EFFECTS.map(({ key, label }) => (
+            <label key={key} className="checkbox">
+              <input type="checkbox" checked={look[key]} onChange={(event) => changeLook({ [key]: event.target.checked })} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="card settings-card">
+        <div>
+          <h2>Colour profiles</h2>
+          <p className="muted settings-hint">Save a set of colours under a name, then switch whenever you like.</p>
+        </div>
+        <ColourProfiles look={look} onChange={(next) => change({ look: next })} notify={notify} />
+      </section>
+
+      <section className="card settings-card">
+        <h2>Your week</h2>
         <SegmentedControl<WeekStartsOn>
           legend="Week starts on"
           name="week-start"

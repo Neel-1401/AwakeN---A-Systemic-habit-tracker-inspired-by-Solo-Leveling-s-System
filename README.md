@@ -37,14 +37,25 @@ Early. I’m building it in phases. The first six are done, and Phase 7 (pulling
       this computer, a clear "sign-in expired" state with Reconnect. No events are synced yet.
 - [x] **6. Push events to Google Calendar**: new, changed and deleted events and tasks go to my
       primary calendar with their reminders; works offline and catches up later
-- [ ] **7. Pull changes back from Google**, in two steps:
+- [ ] **7. Pull changes back from Google**, in three steps:
   - [x] 7a. Pull from my primary calendar (incremental, with a full re-sync when Google asks),
         conflicts settled by the newer change with a note, invitations read-only, and a guard
         against switching Google accounts
-  - [ ] 7b. One-day changes to repeating events, task ticks synced, sync details in Settings
+  - [ ] 7b. One-day changes to repeating events
+  - [ ] 7c. Task ticks synced, sync details in Settings
 - [ ] 8. Polish and installers
 
-If you run it now, the Habits page has three tabs:
+The final look is in too (24 December 2026), across every screen.
+
+If you run it now, it opens on **Core**: a hexagon with six parts (Gym, Mind, Studies, Coding, AI
+and Career). Each fills with dust up to how much of it you've done this week, month or year. Click a
+part and its habits are projected above the hexagon, where you can tick them off, add one, or move
+to the next part with the arrows. The middle opens **Stats**, with charts for the same period.
+Habits made before the hexagon show up under "Sort them" at the bottom.
+
+`Ctrl+K` searches habits, events, pages and colour profiles.
+
+The Habits page has three tabs:
 
 - **Today**: tick habits off, backfill the last 7 days, see current and best streaks.
 - **Month**: every habit against every day of the month; click a past day to toggle it.
@@ -65,7 +76,9 @@ If a habit has a reminder time and isn't done by then, a quiet desktop notificat
 (within the hour, once a day). Clicking it opens Today. It only works while AwakeN is running.
 
 Settings has the theme (system, light, dark), which day the week starts on, and a switch for
-reminder notifications.
+reminder notifications. It also has colour profiles: pick five colours (or paste a Coolors link),
+save them under a name and switch any time. The moving background, the dust and the frosted glass
+can each be turned off.
 
 Settings also has a **Google Calendar** section. **Connect Google Calendar** opens Google's
 sign-in page in your normal browser; once you allow access, the tab says you can close it and
@@ -195,3 +208,4 @@ checks every argument (`src/main/validation.ts`) before it reaches SQLite. I kep
 build a phone version.
 
 Built with Electron, Vite, React, TypeScript, better-sqlite3, google-auth-library and Vitest.
+Fonts are Inter and JetBrains Mono (SIL Open Font License); icons are from Remix Icon.

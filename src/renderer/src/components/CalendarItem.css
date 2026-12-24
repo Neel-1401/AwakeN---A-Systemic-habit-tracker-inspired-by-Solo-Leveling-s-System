@@ -1,14 +1,14 @@
-/* Task tick box: outlined circle, filled with the accent when done. */
+/* Task tick box: outlined box, filled with the accent when done. */
 .cal-check {
   display: grid;
   flex: none;
   place-items: center;
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   margin-top: 1px;
   padding: 0;
   border: 1.5px solid var(--muted);
-  border-radius: 50%;
+  border-radius: 5px;
   background: transparent;
 }
 

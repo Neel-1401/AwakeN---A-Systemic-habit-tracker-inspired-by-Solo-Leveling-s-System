@@ -75,10 +75,10 @@
   left: 0;
   z-index: 1;
   min-width: 140px;
-  max-width: 190px;
+  max-width: 160px;
   padding-left: 14px !important;
   padding-right: var(--space-3) !important;
-  background: var(--surface);
+  background: linear-gradient(90deg, var(--solid) 85%, transparent);
   text-align: left !important;
 }
 
@@ -91,7 +91,7 @@
   padding: 2px 0;
   border: 0;
   background: none;
-  font-size: var(--text-base);
+  font-size: 14px;
   font-weight: 500;
   text-align: left;
 }
@@ -138,8 +138,8 @@
 }
 
 .month-grid__day.is-today .month-grid__date {
-  background: var(--accent);
-  color: var(--on-fill);
+  background: var(--fill);
+  color: var(--on-button);
   font-weight: 600;
 }
 
@@ -170,7 +170,7 @@
   margin: 0 auto;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   transition: background-color var(--fade), opacity var(--fade);
 }

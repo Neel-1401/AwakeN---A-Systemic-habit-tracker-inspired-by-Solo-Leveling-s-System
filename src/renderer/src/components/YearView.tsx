@@ -4,6 +4,7 @@ import { groupLogsByHabit } from '../../../core/history';
 import type { Habit, HabitLog } from '../../../core/types';
 import { overallYearHeatmap, yearHeatmap, yearLayout, type HeatmapDay } from '../../../core/year';
 import { describeSchedule } from '../lib/format';
+import { habitColor } from '../lib/words';
 import { Heatmap, HeatScale } from './Heatmap';
 import { PeriodToolbar } from './PeriodToolbar';
 import './YearView.css';
@@ -100,7 +101,7 @@ export function YearView({ habits, logs, year, today, weekStartsOn, onMove, onRe
                 <h3
                   id={`year-${habit.id}`}
                   className="year-card__title"
-                  style={{ '--habit': habit.color } as CSSProperties}
+                  style={{ '--habit': habitColor(habit) } as CSSProperties}
                 >
                   <span className="dot" aria-hidden="true" />
                   {habit.name}
@@ -121,7 +122,7 @@ export function YearView({ habits, logs, year, today, weekStartsOn, onMove, onRe
                 days={stats.days}
                 today={today}
                 weekStartsOn={weekStartsOn}
-                color={habit.color}
+                color={habitColor(habit)}
                 describe={describeHabit}
               />
             </section>

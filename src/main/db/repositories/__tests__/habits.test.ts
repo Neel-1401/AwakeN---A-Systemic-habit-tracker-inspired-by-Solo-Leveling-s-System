@@ -41,6 +41,15 @@ beforeEach(() => {
 });
 
 describe('habits repository', () => {
+  it('keeps the part of the hexagon unless an update names one', () => {
+    const habit = createHabit(db, { ...water, area: 'mind' }, MAR_5);
+    expect(habit.area).toBe('mind');
+    expect(updateHabit(db, habit.id, water, MAR_6).area).toBe('mind');
+    expect(updateHabit(db, habit.id, { ...water, area: 'gym' }, MAR_6).area).toBe('gym');
+    expect(updateHabit(db, habit.id, { ...water, area: null }, MAR_6).area).toBeNull();
+    expect(createHabit(db, water, MAR_5).area).toBeNull();
+  });
+
   it('creates a habit and reads it back', () => {
     const created = createHabit(db, water, MAR_5);
 

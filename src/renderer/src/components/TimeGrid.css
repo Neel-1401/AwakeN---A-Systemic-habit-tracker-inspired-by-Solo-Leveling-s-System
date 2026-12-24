@@ -1,6 +1,5 @@
 /*
- * Week/Day grid. Items are neutral grey blocks; the accent is used only for today, the now line
- * and finished tasks. Tasks are told apart by their tick box (shape), done ones are struck through.
+ * Week/Day grid. Items are tinted with the accent; today is marked in the button colour. Tasks are told apart by their tick box (shape), done ones are struck through.
  */
 .time-grid {
   overflow: hidden;
@@ -22,6 +21,7 @@
 .time-grid__scroll {
   overflow-y: hidden;
   scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 
 .time-grid__day-head {
@@ -46,9 +46,9 @@ button.time-grid__day-head:hover .time-grid__date {
   min-width: 26px;
   height: 26px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--text);
-  font-size: var(--text-md);
+  font-size: 15px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   transition: background-color var(--fade);
@@ -61,8 +61,8 @@ button.time-grid__day-head:hover .time-grid__date {
 
 .time-grid__day-head.is-today .time-grid__date,
 button.time-grid__day-head.is-today:hover .time-grid__date {
-  background: var(--accent);
-  color: var(--on-fill);
+  background: var(--fill);
+  color: var(--on-button);
 }
 
 /* All-day row */
@@ -94,16 +94,18 @@ button.time-grid__day-head.is-today:hover .time-grid__date {
   min-width: 0;
   padding: 1px 6px;
   border-radius: var(--radius-sm);
-  background: var(--cell);
+  background: color-mix(in srgb, var(--accent) 20%, var(--solid));
   cursor: default;
 }
 
 /* Scrolling hours */
 .time-grid__scroll {
   /* Fits under the header, toolbar and all-day row, so only the hours scroll, not the page. */
-  max-height: calc(100vh - 400px);
-  min-height: 240px;
+  height: calc(100cqh - 470px);
+  min-height: 260px;
   overflow-y: auto;
+  scrollbar-color: var(--line2) transparent;
+  scrollbar-width: thin;
 }
 
 .time-grid__body {
@@ -125,14 +127,14 @@ button.time-grid__day-head.is-today:hover .time-grid__date {
 /* One faint line per hour, drawn as a repeating background so there are no extra elements. */
 .time-grid__column {
   position: relative;
-  border-left: 1px solid var(--border);
-  background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  border-left: 1px solid var(--line);
+  background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px);
   background-size: 100% var(--hour);
   cursor: copy;
 }
 
 .time-grid__column.is-today {
-  background-color: color-mix(in srgb, var(--accent-tint) 35%, transparent);
+  background-color: var(--tint);
 }
 
 .time-grid__now {
@@ -165,10 +167,10 @@ button.time-grid__day-head.is-today:hover .time-grid__date {
   gap: 4px;
   overflow: hidden;
   padding: 3px 6px;
-  border: 1px solid var(--surface);
-  border-left: 3px solid var(--muted);
+  border: 0;
+  border-left: 3px solid var(--accent);
   border-radius: var(--radius-sm);
-  background: var(--cell);
+  background: color-mix(in srgb, var(--accent) 20%, var(--solid));
   cursor: default;
 }
 
@@ -203,6 +205,15 @@ button.time-grid__day-head.is-today:hover .time-grid__date {
   gap: 6px;
 }
 
+/* When it's tight, the title matters more than the time. */
+.cal-item.is-short .cal-item__title {
+  flex-shrink: 0;
+}
+
+.cal-item.is-short .cal-open {
+  overflow: hidden;
+}
+
 .cal-item__title {
   max-width: 100%;
   overflow: hidden;
@@ -223,11 +234,18 @@ button.time-grid__day-head.is-today:hover .time-grid__date {
 }
 
 .cal-item--task {
-  border-left-color: var(--border);
+  border-left-color: var(--line2);
 }
 
 .is-done .cal-item__title,
 .cal-chip.is-done .cal-open {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+@container (max-width: 700px) {
+  .time-grid__scroll {
+    height: calc(100cqh - 520px);
+    min-height: 300px;
+  }
 }

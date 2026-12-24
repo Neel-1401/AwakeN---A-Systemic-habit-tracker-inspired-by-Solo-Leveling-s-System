@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { parseISO } from 'date-fns';
 import { toDay } from '../../../core/dates';
+import { isAreaId } from '../../../core/areas';
 import { DEFAULT_HABIT_COLOR, isHabitColor } from '../../../core/palette';
 import type { Habit } from '../../../core/types';
 import type { HabitInput } from '../../../shared/ipc';
@@ -12,6 +13,7 @@ interface HabitRow {
   frequency: Habit['frequency'];
   weekdays: string | null;
   color: string;
+  area: string | null;
   reminderTime: string | null;
   startDate: string | null;
   archivedAt: string | null;
@@ -27,6 +29,7 @@ function rowToHabit(row: HabitRow): Habit {
     frequency: row.frequency,
     weekdays: row.weekdays ? JSON.parse(row.weekdays) : undefined,
     color: isHabitColor(row.color) ? row.color : DEFAULT_HABIT_COLOR,
+    area: isAreaId(row.area) ? row.area : null,
     reminderTime: row.reminderTime,
     startDate: row.startDate ?? toDay(parseISO(row.createdAt)),
     archivedAt: row.archivedAt,
@@ -58,14 +61,15 @@ export function createHabit(db: Database.Database, input: HabitInput, now = new 
   const timestamp = now.toISOString();
   db.prepare(
     `INSERT INTO habits
-       (id, name, frequency, weekdays, color, reminderTime, startDate,
+       (id, name, frequency, weekdays, color, area, reminderTime, startDate,
         archivedAt, createdAt, updatedAt, deletedAt)
      VALUES
-       (@id, @name, @frequency, @weekdays, @color, @reminderTime, @startDate,
+       (@id, @name, @frequency, @weekdays, @color, @area, @reminderTime, @startDate,
         NULL, @timestamp, @timestamp, NULL)`
   ).run({
     id,
     ...inputToColumns(input),
+    area: input.area ?? null,
     startDate: toDay(now),
     timestamp,
   });
@@ -78,13 +82,18 @@ export function updateHabit(
   input: HabitInput,
   now = new Date()
 ): Habit {
-  getHabit(db, id);
+  const current = getHabit(db, id);
   db.prepare(
     `UPDATE habits
      SET name = @name, frequency = @frequency, weekdays = @weekdays, color = @color,
-         reminderTime = @reminderTime, updatedAt = @timestamp
+         area = @area, reminderTime = @reminderTime, updatedAt = @timestamp
      WHERE id = @id`
-  ).run({ id, ...inputToColumns(input), timestamp: now.toISOString() });
+  ).run({
+    id,
+    ...inputToColumns(input),
+    area: input.area === undefined ? current.area : input.area,
+    timestamp: now.toISOString(),
+  });
   return getHabit(db, id);
 }
 

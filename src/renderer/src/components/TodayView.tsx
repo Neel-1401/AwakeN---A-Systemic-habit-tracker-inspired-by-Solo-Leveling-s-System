@@ -4,6 +4,7 @@ import type { WeekStartsOn } from '../../../core/dates';
 import { remindersForDay } from '../../../core/reminders';
 import type { Habit } from '../../../core/types';
 import type { TodayModel } from '../lib/todayModel';
+import { habitColor } from '../lib/words';
 import { HabitRow } from './HabitRow';
 import { RemindersCard } from './RemindersCard';
 import './TodayView.css';
@@ -101,7 +102,7 @@ export function TodayView({
               <li
                 key={habit.id}
                 className="archived-row"
-                style={{ '--habit': habit.color } as CSSProperties}
+                style={{ '--habit': habitColor(habit) } as CSSProperties}
               >
                 <span className="dot" aria-hidden="true" />
                 <span className="archived-row__name">{habit.name}</span>

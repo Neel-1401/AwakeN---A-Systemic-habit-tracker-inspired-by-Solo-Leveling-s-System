@@ -1,5 +1,7 @@
+import { isAreaId } from '../core/areas';
 import { parseDay } from '../core/dates';
 import { isHabitColor } from '../core/palette';
+import { parseLook } from '../core/theme';
 import type { Habit } from '../core/types';
 import type { AppSettings, EventInput, HabitInput } from '../shared/ipc';
 
@@ -187,6 +189,11 @@ export function parseSettingsChanges(value: unknown): Partial<AppSettings> {
     }
     changes.habitNotifications = value.habitNotifications;
   }
+  if (value.look !== undefined) {
+    const look = parseLook(value.look);
+    if (!look) throw new ValidationError('Those colours could not be saved');
+    changes.look = look;
+  }
   return changes;
 }
 
@@ -200,6 +207,9 @@ export function parseHabitInput(value: unknown): HabitInput {
   }
 
   if (!isHabitColor(value.color)) throw new ValidationError('Unknown colour');
+  if (value.area !== undefined && value.area !== null && !isAreaId(value.area)) {
+    throw new ValidationError('Unknown part');
+  }
 
   const frequency = value.frequency as Habit['frequency'];
   if (!FREQUENCIES.includes(frequency)) throw new ValidationError('Unknown repeat option');
@@ -207,6 +217,7 @@ export function parseHabitInput(value: unknown): HabitInput {
   return {
     name,
     color: value.color,
+    area: value.area,
     frequency,
     // Weekdays only mean something for 'weekdays'; drop them otherwise so stale chips don't stick.
     weekdays: frequency === 'weekdays' ? parseWeekdays(value.weekdays) : undefined,

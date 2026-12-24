@@ -1,3 +1,4 @@
+import type { AreaId } from './areas';
 import type { HabitColor } from './palette';
 
 export interface Habit {
@@ -6,6 +7,8 @@ export interface Habit {
   frequency: 'daily' | 'weekdays' | 'weekly';
   weekdays?: number[]; // 0 = Sunday ... 6 = Saturday. Only set when frequency is 'weekdays'.
   color: HabitColor;
+  /** The part of the hexagon it belongs to. null: not sorted into one yet. */
+  area: AreaId | null;
   reminderTime: string | null; // HH:mm, local time
   startDate: string; // YYYY-MM-DD, the local day the habit was created
   archivedAt?: string | null;

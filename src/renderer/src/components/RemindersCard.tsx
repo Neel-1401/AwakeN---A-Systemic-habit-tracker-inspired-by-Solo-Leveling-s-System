@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { TodayReminder } from '../../../core/reminders';
 import type { Habit } from '../../../core/types';
 import { formatCountdown, formatTime } from '../lib/format';
+import { habitColor } from '../lib/words';
 import './RemindersCard.css';
 
 interface RemindersCardProps {
@@ -17,7 +18,7 @@ export function RemindersCard({ reminders, habits }: RemindersCardProps) {
       <h2 id="reminders-title" className="section-title">
         Reminders today
       </h2>
-      <div className="reminders card">
+      <div className="reminders">
         <ul className="reminders__list">
           {reminders.map((reminder) => {
             const habit = habits.get(reminder.habitId);
@@ -30,7 +31,7 @@ export function RemindersCard({ reminders, habits }: RemindersCardProps) {
               <li
                 key={reminder.habitId}
                 className={`reminder-pill reminder-pill--${reminder.status}`}
-                style={{ '--habit': habit.color } as CSSProperties}
+                style={{ '--habit': habitColor(habit) } as CSSProperties}
               >
                 <span className="dot" aria-hidden="true" />
                 <span className="reminder-pill__name">{habit.name}</span>

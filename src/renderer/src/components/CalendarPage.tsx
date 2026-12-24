@@ -1,5 +1,5 @@
 import { addDays, addMonths, format, getMonth, getYear, isSameMonth, isSameYear, startOfMonth, startOfWeek } from 'date-fns';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { monthWeeks } from '../../../core/calendar';
 import { parseDay, toDay, type WeekStartsOn } from '../../../core/dates';
 import { eventToForm, newAllDayForm, newEventForm, type EventForm } from '../../../core/eventForm';
@@ -12,6 +12,8 @@ import { useSyncStatus } from '../hooks/useSyncStatus';
 import { errorMessage } from '../lib/format';
 import { CalendarMonth } from './CalendarMonth';
 import { EventDialog } from './EventDialog';
+import { Hero } from './Hero';
+import { Icon } from './Icon';
 import { PeriodToolbar } from './PeriodToolbar';
 import { FailedSyncDialog, SyncIndicator, SyncNowButton } from './SyncStatus';
 import { panelId, tabId, Tabs } from './Tabs';
@@ -31,7 +33,17 @@ const VIEW_TABS = [
  */
 type DialogState = null | { form: EventForm; event?: CalendarEvent; opened: number };
 
+/** Where to land when another page sends you here, e.g. a day on the hologram. */
+export interface CalendarRequest {
+  day: string;
+  newEvent?: boolean;
+  key: number;
+}
+
 interface CalendarPageProps {
+  request: CalendarRequest | null;
+  /** "Next: Lab report, 5:00 PM." */
+  status: string;
   weekStartsOn: WeekStartsOn;
   /** "Needs reconnect" in the sync status goes to Settings. */
   onOpenSettings(): void;
@@ -44,12 +56,15 @@ function weekLabel(first: Date, last: Date): string {
   return `${format(first, 'd MMM yyyy')} – ${format(last, 'd MMM yyyy')}`;
 }
 
-export function CalendarPage({ weekStartsOn, onOpenSettings }: CalendarPageProps) {
+export function CalendarPage({ request, status, weekStartsOn, onOpenSettings }: CalendarPageProps) {
   const now = useNow();
   const today = toDay(now);
-  const [view, setView] = useState<CalendarView>('week');
+  const [view, setView] = useState<CalendarView>(() =>
+    // Phones start on one day; seven columns don't fit.
+    request || innerWidth <= 700 ? 'day' : 'week',
+  );
   // The day the view is built around: Week shows the week containing it, Month its month.
-  const [anchor, setAnchor] = useState(today);
+  const [anchor, setAnchor] = useState(request?.day ?? today);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFailed, setShowFailed] = useState(false);
@@ -103,6 +118,10 @@ export function CalendarPage({ weekStartsOn, onOpenSettings }: CalendarPageProps
     open(newEventForm(start));
   }
 
+  useEffect(() => {
+    if (request?.newEvent) newEvent();
+  }, []); // each request mounts a fresh page
+
   // React adds the key listener while this page is shown and removes it when you leave.
   useShortcuts({
     t: () => setAnchor(today),
@@ -123,10 +142,7 @@ export function CalendarPage({ weekStartsOn, onOpenSettings }: CalendarPageProps
 
   return (
     <>
-      <header className="page-header">
-        <p className="page-header__date">{format(now, 'EEEE d MMMM yyyy')}</p>
-        <h1 className="page-header__title">Calendar</h1>
-      </header>
+      <Hero date={format(now, 'EEEE d MMMM yyyy')} title="Calendar" status={status} />
 
       <div className="page-bar">
         <Tabs<CalendarView> idPrefix="calendar" label="Calendar views" tabs={VIEW_TABS} value={view} onChange={setView} />
@@ -141,6 +157,7 @@ export function CalendarPage({ weekStartsOn, onOpenSettings }: CalendarPageProps
           )}
           {sync && <SyncNowButton status={sync} />}
           <button type="button" className="button button--primary" aria-keyshortcuts="N" onClick={newEvent}>
+            <Icon name="add" />
             New event
           </button>
         </div>

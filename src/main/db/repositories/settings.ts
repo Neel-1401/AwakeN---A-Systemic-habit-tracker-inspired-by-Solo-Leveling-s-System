@@ -1,11 +1,14 @@
 import type Database from 'better-sqlite3';
+import { DEFAULT_LOOK, parseLook, type Look } from '../../../core/theme';
 import type { AppSettings } from '../../../shared/ipc';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'system',
+  // The design is made for dark first; light and following Windows are one click away.
+  theme: 'dark',
   weekStartsOn: 1,
   habitsView: 'today',
   habitNotifications: true,
+  look: DEFAULT_LOOK,
 };
 
 const KEYS = {
@@ -13,6 +16,7 @@ const KEYS = {
   weekStartsOn: 'weekStartsOn',
   habitsView: 'habitsView',
   habitNotifications: 'habitNotifications',
+  look: 'look',
 } as const;
 
 export function getSetting(db: Database.Database, key: string): string | null {
@@ -27,6 +31,16 @@ export function setSetting(db: Database.Database, key: string, value: string, no
     `INSERT INTO settings (key, value, updatedAt) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt`
   ).run(key, value, now.toISOString());
+}
+
+function getLook(db: Database.Database): Look {
+  const stored = getSetting(db, KEYS.look);
+  if (!stored) return DEFAULT_LOOK;
+  try {
+    return parseLook(JSON.parse(stored)) ?? DEFAULT_LOOK;
+  } catch {
+    return DEFAULT_LOOK;
+  }
 }
 
 /** Stored values that are missing or unrecognised fall back to the defaults. */
@@ -44,6 +58,7 @@ export function getAppSettings(db: Database.Database): AppSettings {
         : DEFAULT_SETTINGS.habitsView,
     habitNotifications:
       habitNotifications === '0' ? false : habitNotifications === '1' ? true : DEFAULT_SETTINGS.habitNotifications,
+    look: getLook(db),
   };
 }
 
@@ -53,6 +68,7 @@ export function updateAppSettings(
   now = new Date()
 ): AppSettings {
   db.transaction(() => {
+    if (changes.look !== undefined) setSetting(db, KEYS.look, JSON.stringify(changes.look), now);
     if (changes.theme !== undefined) setSetting(db, KEYS.theme, changes.theme, now);
     if (changes.weekStartsOn !== undefined) {
       setSetting(db, KEYS.weekStartsOn, String(changes.weekStartsOn), now);

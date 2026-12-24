@@ -14,10 +14,9 @@
 .segmented__options {
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  padding: 4px;
+  border-radius: 10px;
+  background: linear-gradient(var(--track), var(--track)), var(--solid);
 }
 
 .segmented__option {
@@ -33,9 +32,10 @@
 
 .segmented__option span {
   display: block;
-  padding: 6px var(--space-3);
+  padding: 5px var(--space-4);
   border-radius: 6px;
   color: var(--muted);
+  font-size: 14px;
   text-align: center;
   cursor: pointer;
   transition: background-color var(--fade), color var(--fade);
@@ -47,7 +47,8 @@
 
 /* Selected: a fill plus heavier text, so it isn't shown by colour alone. */
 .segmented__option input:checked + span {
-  background: var(--hover);
+  background: var(--thumb);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.16);
   color: var(--text);
   font-weight: 500;
 }

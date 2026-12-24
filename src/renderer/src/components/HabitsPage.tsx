@@ -3,19 +3,26 @@ import { useMemo, useState } from 'react';
 import { toDay, type WeekStartsOn } from '../../../core/dates';
 import type { Habit } from '../../../core/types';
 import type { HabitsView } from '../../../shared/ipc';
-import { useHabits } from '../hooks/useHabits';
+import type { HabitsData } from '../hooks/useHabits';
 import { useLogs } from '../hooks/useLogs';
 import { useNow } from '../hooks/useNow';
 import { errorMessage } from '../lib/format';
-import { buildTodayModel, todaySummary } from '../lib/todayModel';
+import { buildTodayModel } from '../lib/todayModel';
 import { EmptyState } from './EmptyState';
 import { HabitDialog } from './HabitDialog';
+import { Hero } from './Hero';
+import { Icon } from './Icon';
 import { MonthView } from './MonthView';
 import { panelId, tabId, Tabs } from './Tabs';
 import { TodayView } from './TodayView';
 import { YearView } from './YearView';
 
 interface HabitsPageProps {
+  data: HabitsData;
+  /** "2 of 7 done today" */
+  summary: string;
+  /** 0 to 1: how much of today is done. */
+  progress: number;
   weekStartsOn: WeekStartsOn;
   view: HabitsView;
   onViewChange(view: HabitsView): void;
@@ -44,10 +51,9 @@ function logRange(view: HabitsView, today: string, year: number, month: number) 
   return { from: toDay(addDays(first, -6)), to: toDay(addDays(last, 6)) };
 }
 
-export function HabitsPage({ weekStartsOn, view, onViewChange }: HabitsPageProps) {
+export function HabitsPage({ data, summary, progress, weekStartsOn, view, onViewChange }: HabitsPageProps) {
   const now = useNow();
   const today = toDay(now);
-  const data = useHabits();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,13 +64,7 @@ export function HabitsPage({ weekStartsOn, view, onViewChange }: HabitsPageProps
 
   const range = logRange(view, today, view === 'year' ? shownYear : shownMonth.year, shownMonth.month);
   const logs = useLogs(range.from, range.to, data.version);
-  // The header's "X of Y done today" needs only this week, whichever view is open.
-  const recentLogs = useLogs(toDay(addDays(now, -6)), today, data.version);
 
-  const summary = useMemo(
-    () => data.habits && recentLogs && todaySummary(data.habits, recentLogs, today, weekStartsOn),
-    [data.habits, recentLogs, today, weekStartsOn]
-  );
   const todayModel = useMemo(
     () => view === 'today' && data.habits && logs && buildTodayModel(data.habits, logs, today, weekStartsOn),
     [view, data.habits, logs, today, weekStartsOn]
@@ -94,20 +94,18 @@ export function HabitsPage({ weekStartsOn, view, onViewChange }: HabitsPageProps
 
   return (
     <>
-      <header className="page-header">
-        <p className="page-header__date">{format(now, 'EEEE d MMMM yyyy')}</p>
-        <h1 className="page-header__title">Habits</h1>
-        {summary && !isEmpty && (
-          <p className="page-header__summary" aria-live="polite">
-            {summary.due > 0 ? `${summary.done} of ${summary.due} done today` : 'Nothing scheduled today'}
-          </p>
-        )}
-      </header>
+      <Hero
+        date={format(now, 'EEEE d MMMM yyyy')}
+        title="Habits"
+        status={summary}
+        progress={isEmpty ? undefined : progress}
+      />
 
       {!isEmpty && (
         <div className="page-bar">
           <Tabs idPrefix="habits" label="Habit views" tabs={VIEW_TABS} value={view} onChange={onViewChange} />
           <button type="button" className="button button--primary" onClick={() => setDialog('new')}>
+            <Icon name="add" />
             New habit
           </button>
         </div>

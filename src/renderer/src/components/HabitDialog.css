@@ -1,38 +1,36 @@
 .habit-dialog {
-  width: min(440px, calc(100vw - 32px));
-  padding: 20px;
+  width: min(500px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 26px;
+  overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-dialog);
+  border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--text);
-  animation: fade-in var(--fade);
+  scrollbar-color: var(--line2) transparent;
+  scrollbar-width: thin;
+  animation: dialog-in 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
 }
 
 .habit-dialog::backdrop {
-  background: rgb(0 0 0 / 0.38);
+  background: var(--shade);
   animation: fade-in var(--fade);
 }
 
 .habit-dialog__title {
-  margin-bottom: var(--space-4);
-  font-size: 17px;
-  font-weight: 600;
+  margin-bottom: 18px;
+  font-size: 18px;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  margin: 0 0 var(--space-4);
-  padding: 0;
-  border: 0;
-}
-
-.field__label {
-  padding: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
+.habit-dialog .field {
+  margin-bottom: 18px;
 }
 
 legend.field__label {
@@ -44,78 +42,6 @@ legend.field__label {
   font-size: var(--text-sm);
 }
 
-.input {
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-}
-
-.input:focus-visible {
-  outline-offset: 0;
-}
-
-.input:disabled {
-  color: var(--muted);
-}
-
-.input--time {
-  width: 120px;
-}
-
-/* Colour swatches: real radios, hidden, with the round dot drawn by the span. */
-.swatches {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.swatch {
-  position: relative;
-  border-radius: 50%;
-}
-
-.swatch input {
-  position: absolute;
-  opacity: 0;
-}
-
-.swatch__dot {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--swatch);
-  cursor: pointer;
-}
-
-.swatch__dot svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: var(--on-fill);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  visibility: hidden;
-}
-
-/* Selected: a tick and a ring in the swatch's own colour, not just a colour change. */
-.swatch input:checked + .swatch__dot {
-  outline: 2px solid var(--swatch);
-  outline-offset: 2px;
-}
-
-.swatch input:checked + .swatch__dot svg {
-  visibility: visible;
-}
-
-.swatch input:focus-visible + .swatch__dot {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-
 .weekday-chips {
   display: flex;
   flex-wrap: wrap;
@@ -123,34 +49,40 @@ legend.field__label {
   margin-top: 2px;
 }
 
-.weekday-chip {
-  width: 40px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  transition: background-color var(--fade), color var(--fade);
+/* Small on/off buttons: parts, weekdays, reminder times */
+.toggle-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.weekday-chip:hover {
+.weekday-chip,
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  transition: background-color var(--fade);
+}
+
+:is(.weekday-chip, .toggle-chip):hover:not(:disabled) {
   background: var(--hover);
 }
 
-.weekday-chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
-  font-weight: 500;
+:is(.weekday-chip, .toggle-chip):disabled {
+  opacity: 0.45;
 }
 
-.checkbox {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
+:is(.weekday-chip, .toggle-chip)[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--ghost-hover);
+  color: var(--text);
 }
 
 .reminder-row {
@@ -158,13 +90,6 @@ legend.field__label {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-}
-
-.checkbox input {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--accent);
 }
 
 .habit-dialog__error {
@@ -195,10 +120,49 @@ legend.field__label {
   gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--danger);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius);
   background: var(--danger-tint);
 }
 
 .habit-dialog__confirm .habit-dialog__buttons {
   justify-content: flex-end;
+}
+
+/* "Sort your habits" */
+.sort-habits__intro {
+  margin-bottom: 12px;
+}
+
+.sort-habits {
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.sort-habits li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.sort-habits label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 700px) {
+  /* A sheet that rises from the bottom */
+  .habit-dialog {
+    width: 100vw;
+    max-width: none;
+    max-height: 92vh;
+    margin: auto 0 0;
+    padding: 24px 18px;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+
+  :is(.weekday-chip, .toggle-chip) {
+    min-height: 44px;
+  }
 }

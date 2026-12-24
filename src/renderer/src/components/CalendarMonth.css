@@ -1,4 +1,4 @@
-/* Month grid: neutral like the time grid; the accent marks today only. Task tick boxes are in CalendarItem.css. */
+/* Month grid: neutral like the time grid; the button colour marks today only. Task tick boxes are in CalendarItem.css. */
 .cal-month {
   overflow: hidden;
 }
@@ -10,7 +10,7 @@
 }
 
 .cal-month__weekdays {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 
 .cal-month__weekdays span {
@@ -21,7 +21,7 @@
 }
 
 .cal-month__week + .cal-month__week {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .cal-month__day {
@@ -35,7 +35,7 @@
 }
 
 .cal-month__day + .cal-month__day {
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--line);
 }
 
 .cal-month__day.is-outside {
@@ -48,7 +48,7 @@
   height: 24px;
   padding: 0 5px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   background: none;
   font-size: var(--text-sm);
   font-weight: 500;
@@ -66,8 +66,8 @@
 }
 
 .cal-month__day.is-today .cal-month__date {
-  background: var(--accent);
-  color: var(--on-fill);
+  background: var(--fill);
+  color: var(--on-button);
 }
 
 .cal-month__item {
@@ -132,4 +132,20 @@
 .cal-month__more:hover {
   background: var(--hover);
   color: var(--text);
+}
+
+@container (max-width: 700px) {
+  .cal-month__day {
+    min-height: 70px;
+    padding: 3px 2px;
+  }
+
+  .cal-month__time,
+  .cal-month__item .cal-check {
+    display: none;
+  }
+
+  .cal-month__item {
+    padding: 1px 2px;
+  }
 }

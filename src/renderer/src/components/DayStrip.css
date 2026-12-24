@@ -16,17 +16,37 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 34px;
+  position: relative;
+  overflow: hidden;
+  width: 28px;
+  height: 38px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--cell);
   color: var(--muted);
-  font-size: 10px;
-  line-height: 1.15;
+  font-size: 12px;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   transition: background-color var(--fade);
+}
+
+.day-strip__day > span {
+  position: relative;
+}
+
+/* The habit's colour rises from the bottom when a day is ticked. */
+.day-strip__day::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--habit, var(--accent));
+  transform: translateY(101%);
+  transition: transform 240ms var(--ease-out);
+}
+
+.day-strip__day--done::before {
+  transform: none;
 }
 
 .day-strip__label {
@@ -40,7 +60,6 @@
 }
 
 .day-strip__day--done {
-  background: var(--habit, var(--accent));
   color: var(--on-fill);
 }
 
@@ -53,6 +72,18 @@
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
-.day-strip__day.is-today {
+/* Drawn on top, so the rising colour doesn't cover it. */
+.day-strip__day.is-today::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   box-shadow: inset 0 0 0 1.5px var(--text);
+}
+
+@container (max-width: 700px) {
+  .day-strip__day {
+    width: 34px;
+    height: 42px;
+  }
 }

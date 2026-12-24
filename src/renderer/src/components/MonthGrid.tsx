@@ -5,6 +5,7 @@ import type { DayStatus } from '../../../core/history';
 import type { MonthGrid as Grid, MonthRate } from '../../../core/month';
 import type { Habit } from '../../../core/types';
 import { useRovingGrid } from '../hooks/useRovingGrid';
+import { habitColor } from '../lib/words';
 
 interface MonthGridProps {
   rows: { habit: Habit; grid: Grid }[];
@@ -70,7 +71,7 @@ export function MonthGrid({ rows, today, onToggle, onEdit }: MonthGridProps) {
           {rows.map(({ habit, grid }, row) => {
             const rate = rateText(grid.rate);
             return (
-              <tr key={habit.id} style={{ '--habit': habit.color } as CSSProperties}>
+              <tr key={habit.id} style={{ '--habit': habitColor(habit) } as CSSProperties}>
                 <th scope="row" className="month-grid__name">
                   <button
                     type="button"

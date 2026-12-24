@@ -22,8 +22,8 @@ describe('sync status text', () => {
   it('synced: how long ago, in 12-hour time once it’s over an hour', () => {
     expect(describeSync(base, NOW)).toMatchObject({ text: 'Synced 2 min ago', tone: 'synced' });
     expect(syncedAgo(new Date(2026, 10, 22, 15, 29, 30), NOW)).toBe('just now');
-    expect(syncedAgo(new Date(2026, 10, 22, 9, 5), NOW)).toBe('at 9:05 am');
-    expect(syncedAgo(new Date(2026, 10, 21, 18, 40), NOW)).toBe('on 21 Nov at 6:40 pm');
+    expect(syncedAgo(new Date(2026, 10, 22, 9, 5), NOW)).toBe('at 9:05 AM');
+    expect(syncedAgo(new Date(2026, 10, 21, 18, 40), NOW)).toBe('on 21 Nov at 6:40 PM');
   });
 
   it('waiting and failed counts', () => {

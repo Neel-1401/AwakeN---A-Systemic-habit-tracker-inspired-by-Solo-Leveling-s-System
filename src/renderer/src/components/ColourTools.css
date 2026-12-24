@@ -1,0 +1,258 @@
+.colours {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: calc(100cqh - 90px);
+  overflow-y: auto;
+  scrollbar-color: var(--line2) transparent;
+  scrollbar-width: thin;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel__head h2 {
+  margin: 0;
+}
+
+.colour-role {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.colour-role kbd {
+  margin-left: auto;
+}
+
+.colour-role input {
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  background: none;
+  cursor: pointer;
+}
+
+.colour-role input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.colour-role input::-webkit-color-swatch {
+  border: 0;
+}
+
+/* Five colours side by side */
+.palette-strip {
+  display: flex;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+}
+
+.palette-strip i {
+  flex: 1;
+}
+
+.profile-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.profile-tiles button {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.profile-tiles button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-tiles button:hover {
+  background: var(--hover);
+}
+
+.profile-tiles button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Settings */
+.profile-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  list-style: none;
+}
+
+.profile-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding-right: 8px;
+}
+
+.profile-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.profile-list li.is-active {
+  background: var(--tint);
+}
+
+.profile-list__use {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.profile-list__use:hover {
+  background: var(--hover);
+}
+
+.profile-list__use:focus-visible {
+  outline-offset: -3px;
+}
+
+.profile-list__use .palette-strip {
+  flex: none;
+  width: 120px;
+  height: 28px;
+}
+
+.profile-list__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile-list__name b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-list__buttons {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.profile-list__buttons .button {
+  background: none;
+  color: var(--muted);
+}
+
+.profile-list__buttons .button:hover {
+  background: var(--ghost);
+  color: var(--accent);
+}
+
+.profile-rename {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 6px 10px 14px;
+}
+
+.profile-rename .input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.profile-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.profile-save .field {
+  flex: 1;
+}
+
+.profile-save .button,
+.profile-rename .button {
+  min-height: 40px;
+}
+
+:is(.profile-save, .profile-rename) .form-error {
+  flex-basis: 100%;
+}
+
+.colour-changes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+
+.colour-changes__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+@container (max-width: 700px) {
+  .colours {
+    max-height: calc(100cqh - 200px);
+  }
+
+  .profile-list li {
+    gap: 0;
+  }
+
+  .profile-list__use {
+    gap: 10px;
+    padding: 8px 10px;
+  }
+
+  .profile-list__use .palette-strip {
+    width: 50px;
+  }
+
+  .profile-list__buttons .button {
+    width: 44px;
+    padding: 0;
+  }
+
+  .profile-list__buttons .button span {
+    display: none;
+  }
+}

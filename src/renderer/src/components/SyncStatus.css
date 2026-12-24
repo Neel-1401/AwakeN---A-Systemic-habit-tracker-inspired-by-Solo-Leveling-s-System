@@ -11,7 +11,6 @@
 }
 
 .sync-status {
-  margin-bottom: var(--space-2);
   color: var(--muted);
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -23,12 +22,9 @@
 
 .page-bar__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-}
-
-.page-bar__actions > .button--primary {
-  margin-bottom: var(--space-2);
 }
 
 .sync-dialog {

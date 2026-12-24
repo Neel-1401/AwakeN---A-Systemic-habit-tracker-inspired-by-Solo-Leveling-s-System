@@ -1,0 +1,116 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  overflow: hidden;
+  margin-bottom: 14px;
+  padding: 18px 26px;
+  border-radius: 20px;
+  background: var(--g0);
+  color: #fff;
+}
+
+.hero h1 {
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+.hero__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px 20px;
+}
+
+.hero__status {
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero__bar {
+  height: 6px;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.28);
+}
+
+.hero__bar div {
+  height: 100%;
+  background: #fff;
+  transform-origin: 0 0;
+  transition: transform 320ms var(--ease-out);
+}
+
+/* Three soft circles drifting behind the text. */
+.hero__blob {
+  position: absolute;
+  top: 50%;
+  left: -15%;
+  z-index: -1;
+  width: 70%;
+  margin-top: -35%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--g1), transparent);
+  opacity: var(--brightness);
+  transition: opacity 320ms;
+  animation: blob-1 16s ease-in-out infinite alternate;
+}
+
+.hero__blob:nth-of-type(2) {
+  left: 25%;
+  background: radial-gradient(closest-side, var(--g2), transparent);
+  animation: blob-2 21s ease-in-out infinite alternate;
+}
+
+.hero__blob:nth-of-type(3) {
+  left: 55%;
+  width: 55%;
+  margin-top: -27%;
+  background: radial-gradient(closest-side, var(--g3), transparent);
+  animation: blob-3 13s ease-in-out infinite alternate;
+}
+
+.app--still .hero__blob {
+  animation: none;
+}
+
+@keyframes blob-1 {
+  from {
+    transform: translate(-10%, -15%);
+  }
+  to {
+    transform: translate(60%, 15%);
+  }
+}
+
+@keyframes blob-2 {
+  from {
+    transform: translate(35%, 16%) scale(0.8);
+  }
+  to {
+    transform: translate(-45%, -14%) scale(1.15);
+  }
+}
+
+@keyframes blob-3 {
+  from {
+    transform: translate(15%, -18%);
+  }
+  to {
+    transform: translate(-80%, 16%) scale(1.2);
+  }
+}
+
+@container (max-width: 700px) {
+  .hero {
+    padding: 16px 20px;
+  }
+
+  .hero__status {
+    font-size: 16px;
+  }
+}

@@ -1,5 +1,24 @@
+/* .app is a size container: the layouts below follow the window's size through it. "Phone" is
+   700px wide or less, the same number the Core page and the dust use. */
 .app {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.app__frame {
+  position: relative;
   display: flex;
+  flex-direction: column;
   height: 100%;
 }
 
@@ -7,60 +26,114 @@
   flex: 1;
   min-width: 0;
   overflow-y: auto;
+  scrollbar-color: var(--line2) transparent;
+  scrollbar-width: thin;
 }
 
 .app__content {
-  max-width: var(--content-width);
+  display: flex;
+  flex-direction: column;
+  max-width: 1000px;
+  min-height: 100%;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-5) var(--space-7);
+  padding: 92px 28px 36px;
+  animation: page-in 300ms ease-out;
 }
 
-.page-header {
-  margin-bottom: var(--space-5);
+.app__content.is-core,
+.app__content.is-stats {
+  max-width: 1280px;
 }
 
-.page-header__date {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+/* The tipped hexagon reaches past its box; without this it would add scrollbars. */
+.app__content.is-core {
+  overflow: clip;
 }
 
-.page-header__title {
-  margin-top: 2px;
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }
 
-.page-header__summary {
-  margin-top: 2px;
-  color: var(--muted);
+/* Fades whatever scrolls under the floating buttons. */
+.app__frame::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 6;
+  height: 96px;
+  background: linear-gradient(var(--back) 20%, color-mix(in srgb, var(--back) 70%, transparent) 60%, transparent);
+  pointer-events: none;
 }
 
-/* The tabs on the left and "New habit" on the right, sharing one bottom border. */
-.page-bar {
+/* Core, Stats and Settings: a plain title with tools on the right. */
+.page-title {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 12px;
+  text-shadow: var(--glow);
+}
+
+.page-title h1 {
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.page-title p {
+  text-wrap: balance;
+}
+
+.page-title .seg {
+  text-shadow: none;
+}
+
+.page-title__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.page-title__tools .button {
+  min-height: 40px;
+}
+
+/* The tabs on the left and "New habit" on the right. */
+.page-bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
-  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 18px;
+  padding: 8px 10px 8px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
 }
 
-.page-bar > .button {
-  margin-bottom: var(--space-2);
-}
-
+/* Settings */
 .settings-card {
   display: grid;
-  gap: var(--space-5);
-  padding: var(--space-5);
+  gap: 22px;
+  padding: 22px;
 }
 
 .settings-card + .settings-card {
   margin-top: var(--space-4);
+}
+
+.settings-card h2 {
+  font-size: 16px;
+}
+
+.settings-card h3 {
+  font-size: 14px;
 }
 
 .settings-field {
@@ -70,6 +143,14 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
 }
 
 .settings-hint {
@@ -86,4 +167,205 @@
 
 .calendar-empty {
   margin-bottom: var(--space-3);
+  text-shadow: var(--glow);
+}
+
+/* Small panels behind the top bar's buttons */
+.panel {
+  position: absolute;
+  top: 70px;
+  right: 24px;
+  z-index: 9;
+  width: 340px;
+  max-width: calc(100% - 32px);
+  padding: 16px 18px;
+  transform-origin: 90% 0;
+  animation: panel-in 150ms ease-out;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+.panel h2 {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.panel__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  border-top: 1px solid var(--line);
+}
+
+/* Covers the page so a click anywhere closes the reminders. */
+.panel-away {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+
+.toast {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100% - 32px);
+  min-height: 50px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--back);
+  transform: translateX(-50%);
+  animation: fade-in 200ms;
+}
+
+.toast button {
+  min-height: 34px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/*
+ * Frosted glass. --under is how much of the dark tint covers what's behind; --gx, --gy and --gl
+ * come from hooks/useGlassLight.ts and put a soft light under the pointer.
+ */
+.app--glass {
+  --glass-edge: rgb(255 255 255 / 0.28);
+  --glass-shadow: 0 10px 36px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+.app--glass:not(.app--light) {
+  --cell: rgb(255 255 255 / 0.09);
+  --hover: rgb(255 255 255 / 0.09);
+  --tint: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.app--glass :is(.card, .page-bar, .habit-dialog, .search, .nav) {
+  --under: 73%;
+  --veil: 4%;
+  --smoke: color-mix(in srgb, var(--back) 32%, #000);
+  border: 1px solid var(--glass-edge);
+  background:
+    radial-gradient(340px circle at var(--gx, 50%) var(--gy, 0), rgb(255 255 255 / calc(var(--gl) * 0.12)), transparent),
+    linear-gradient(rgb(255 255 255 / var(--veil)), rgb(255 255 255 / var(--veil))),
+    color-mix(in srgb, var(--smoke) var(--under), transparent);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(180%);
+  transition: --gl 300ms;
+}
+
+/* These sit over busier things, so they let less through. */
+.app--glass :is(.panel, .habit-dialog, .search, .nav) {
+  --under: 88%;
+}
+
+.app--glass.app--light {
+  --glass-edge: rgb(0 0 0 / 0.16);
+  --glass-shadow: 0 10px 30px rgb(0 0 0 / 0.16), inset 0 1px 0 #fff;
+}
+
+.app--glass.app--light :is(.card, .page-bar, .habit-dialog, .search, .nav) {
+  --smoke: #000;
+  --under: 8%;
+  --veil: 66%;
+}
+
+.app--glass.app--light :is(.panel, .habit-dialog, .search, .nav) {
+  --veil: 88%;
+}
+
+@container (max-width: 700px) {
+  .app__main {
+    scrollbar-width: none;
+  }
+
+  /* The top bar moves to the bottom, so the space and the fade go with it. */
+  .app__content {
+    padding: calc(22px + env(safe-area-inset-top, 0px)) 16px calc(140px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app__frame::before {
+    inset: auto 0 0;
+    height: calc(152px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(transparent, color-mix(in srgb, var(--back) 82%, transparent) 30%, var(--back) 62%);
+  }
+
+  .page-title .seg,
+  .page-title__tools {
+    width: 100%;
+  }
+
+  .page-title__tools .seg {
+    flex: 1;
+    width: auto;
+  }
+
+  .button,
+  .seg button {
+    min-height: 44px;
+  }
+
+  .page-bar {
+    flex-wrap: nowrap;
+    padding: 6px;
+  }
+
+  .page-bar .button {
+    white-space: nowrap;
+  }
+
+  .panel {
+    top: auto;
+    right: 10px;
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+    left: 10px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100cqh - 200px);
+    overflow-y: auto;
+    animation-name: panel-up;
+  }
+
+  @keyframes panel-up {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
+  .toast {
+    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Live blur is too slow for phones, so glass there is a darker tint instead. */
+  .app--glass :is(.card, .page-bar, .habit-dialog, .search, .nav) {
+    --under: 90%;
+    backdrop-filter: none;
+  }
+
+  .app--glass.app--light :is(.card, .page-bar, .habit-dialog, .search, .nav) {
+    --under: 0%;
+    --veil: 90%;
+  }
+}
+
+@container (max-width: 385px) {
+  .page-bar .button--primary .icon {
+    display: none;
+  }
 }

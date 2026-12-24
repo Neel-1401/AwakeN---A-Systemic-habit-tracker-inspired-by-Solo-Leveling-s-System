@@ -25,13 +25,14 @@ function resolveMigrationsDir(): string {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 780,
-    minWidth: 720,
-    minHeight: 480,
+    width: 1320,
+    height: 860,
+    minWidth: 360,
+    minHeight: 560,
     title: 'AwakeN',
-    // Matches --bg, so the window doesn't flash white before the page paints.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#FAFAFA',
+    // Close to --back, so the window doesn't flash white before the page paints.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#000405' : '#F7FEFC',
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -101,7 +102,7 @@ app.whenReady().then(() => {
     googleTest: !app.isPackaged,
     testReminder: app.isPackaged
       ? undefined
-      : () => showNotification('Test reminder', '6:00 pm · not done yet today', showToday),
+      : () => showNotification('Test reminder', '6:00 PM · not done yet today', showToday),
   });
 
   createWindow();

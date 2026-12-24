@@ -23,7 +23,7 @@ describe('checkReminders', () => {
 
     expect(checkReminders(db, at(17, 59))).toEqual([]);
     expect(checkReminders(db, at(18, 0))).toEqual([
-      { key: `2026-03-11|${habit.id}|18:00`, habitId: habit.id, title: 'Gym', body: '6:00 pm · not done yet today' },
+      { key: `2026-03-11|${habit.id}|18:00`, habitId: habit.id, title: 'Gym', body: '6:00 PM · not done yet today' },
     ]);
     expect(checkReminders(db, at(18, 0))).toEqual([]);
     expect(loadFiredKeys(db, '2026-03-11')).toEqual([`2026-03-11|${habit.id}|18:00`]);

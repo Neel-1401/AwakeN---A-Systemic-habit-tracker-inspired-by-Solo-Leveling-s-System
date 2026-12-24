@@ -1,49 +1,310 @@
-import { useEffect, useState } from 'react';
-import { CalendarPage } from './components/CalendarPage';
+import { addDays, format, startOfWeek } from 'date-fns';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { areaName, AREAS, type AreaId } from '../../core/areas';
+import { toDay } from '../../core/dates';
+import { progressFor, shiftDay, trackHabits, type Range } from '../../core/progress';
+import { remindersForDay } from '../../core/reminders';
+import type { Look } from '../../core/theme';
+import type { Habit } from '../../core/types';
+import type { EventOccurrenceDto } from '../../shared/ipc';
+import { Backdrop } from './components/Backdrop';
+import { clockTime } from './components/CalendarItem';
+import { CalendarPage, type CalendarRequest } from './components/CalendarPage';
+import { ColoursPanel } from './components/ColourTools';
+import { CorePage } from './components/CorePage';
+import { HabitDialog } from './components/HabitDialog';
 import { HabitsPage } from './components/HabitsPage';
+import { RemindersPanel } from './components/RemindersPanel';
+import { SearchDialog, type SearchItem } from './components/SearchDialog';
 import { SettingsPage } from './components/SettingsPage';
-import { Sidebar, type Page } from './components/Sidebar';
+import { SortHabitsDialog } from './components/SortHabitsDialog';
+import { StatsPage } from './components/StatsPage';
 import { AccountChangedDialog, UploadOfferDialog } from './components/SyncStatus';
+import { TopBar, type Page } from './components/TopBar';
+import { useEvents } from './hooks/useEvents';
+import { useGlassLight } from './hooks/useGlassLight';
+import { useHabits } from './hooks/useHabits';
+import { useLogs } from './hooks/useLogs';
+import { useNow } from './hooks/useNow';
 import { useSettings } from './hooks/useSettings';
 import { useSyncStatus } from './hooks/useSyncStatus';
+import { useTheme } from './hooks/useTheme';
+import { errorMessage } from './lib/format';
+import { allProfiles, applyProfile } from './lib/look';
 import './App.css';
 
+/** Streaks need every completion ever made. */
+const EARLIEST_DAY = '1970-01-01';
+/** How far either side of today search looks for events. */
+const SEARCH_DAYS = 90;
+
+/** null: closed. Otherwise the habit to edit, or the part a new one starts in. */
+type HabitForm = null | { habit?: Habit; area?: AreaId };
+
 export default function App() {
-  const [page, setPage] = useState<Page>('habits');
+  const [page, setPage] = useState<Page>('core');
+  const [range, setRange] = useState<Range>('week');
+  const [panel, setPanel] = useState<'colours' | 'reminders' | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [habitForm, setHabitForm] = useState<HabitForm>(null);
+  const [sorting, setSorting] = useState(false);
+  const [openPart, setOpenPart] = useState<{ area: AreaId; key: number } | null>(null);
+  const [calendarRequest, setCalendarRequest] = useState<CalendarRequest | null>(null);
+  const [toast, setToast] = useState<{ message: string; undoTo?: Look } | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+
   const { settings, loaded, update } = useSettings();
+  const { look, weekStartsOn } = settings;
+  const theme = useTheme(look);
   const sync = useSyncStatus();
+  const now = useNow();
+  const today = toDay(now);
+  useGlassLight(look.glass);
+
+  const data = useHabits();
+  const logs = useLogs(EARLIEST_DAY, today, data.version);
+  const items = useMemo(
+    () => trackHabits(data.habits ?? [], logs ?? [], today, weekStartsOn),
+    [data.habits, logs, today, weekStartsOn],
+  );
+  const progress = useMemo(() => progressFor(items, range, today, weekStartsOn), [items, range, today, weekStartsOn]);
+  const habitsById = useMemo(() => new Map((data.habits ?? []).map((habit) => [habit.id, habit])), [data.habits]);
+  const reminders = useMemo(() => {
+    const logsById = new Map(items.map((item) => [item.habit.id, item.logs]));
+    return remindersForDay(items.map((item) => item.habit), (id) => logsById.get(id) ?? [], now, weekStartsOn);
+  }, [items, now, weekStartsOn]);
+
+  const weekStart = toDay(startOfWeek(now, { weekStartsOn }));
+  const { occurrences } = useEvents(weekStart, toDay(addDays(startOfWeek(now, { weekStartsOn }), 6)));
+  const nextEvent = occurrences?.find(
+    (o) => !o.event.allDay && o.day === today && o.startAt > now.toISOString() && !o.done,
+  );
+  const nextText = nextEvent
+    ? `Next: ${nextEvent.event.title}, ${clockTime(nextEvent.startAt)}.`
+    : 'Nothing else on the calendar today.';
+
+  const due = items.filter((item) => item.due);
+  const doneCount = due.filter((item) => item.doneToday).length;
+  const summary =
+    items.length === 0 ? 'Nothing here yet'
+    : due.length === 0 ? 'Nothing scheduled today'
+    : doneCount === due.length ? 'All done for today'
+    : `${doneCount} of ${due.length} done today`;
+
+  function notify(message: string, undoTo?: Look) {
+    setToast({ message, undoTo });
+  }
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const saveLook = (next: Look) => void update({ look: next }).catch((error) => notify(errorMessage(error)));
+  const toggle = (habitId: string) => void data.toggle(habitId, today).catch((error) => notify(errorMessage(error)));
+
+  function goTo(next: Page) {
+    setPanel(null);
+    setCalendarRequest(null);
+    setOpenPart(null);
+    setPage(next);
+    mainRef.current?.scrollTo({ top: 0 });
+  }
+
+  function openCalendar(request: Omit<CalendarRequest, 'key'>) {
+    goTo('calendar');
+    setCalendarRequest({ ...request, key: Date.now() });
+  }
 
   // When a reminder notification is clicked, main asks for the Today tab.
   // The effect returns the unsubscribe function, so React removes the listener on unmount.
   useEffect(
     () =>
       window.api.events.onShowToday(() => {
-        setPage('habits');
+        goTo('habits');
         void update({ habitsView: 'today' }).catch(() => {});
       }),
-    // Subscribe once. `update` only uses state setters and window.api, so the first copy is fine.
-    []
+    // Subscribe once. Both only use state setters and window.api, so the first copy is fine.
+    [],
   );
 
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (!document.querySelector('dialog[open]')) setSearching(true);
+      } else if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        setPanel((open) => {
+          if (open) event.preventDefault();
+          return null;
+        });
+      }
+    }
+    addEventListener('keydown', onKeyDown);
+    return () => removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const classes = ['app'];
+  if (look.glass) classes.push('app--glass');
+  if (!theme.dark) classes.push('app--light');
+  if (!look.movingBackground) classes.push('app--still');
+  if (!look.dust) classes.push('app--no-dust');
+
   return (
-    <div className="app">
-      <Sidebar page={page} onNavigate={setPage} />
-      <main className="app__main">
-        <div className="app__content">
-          {/* Wait for settings so the week doesn't briefly start on the wrong day. */}
-          {loaded && page === 'habits' && (
-            <HabitsPage
-              weekStartsOn={settings.weekStartsOn}
-              view={settings.habitsView}
-              onViewChange={(habitsView) => void update({ habitsView }).catch(() => {})}
-            />
+    <div className={classes.join(' ')}>
+      <Backdrop
+        colors={theme.backdrop}
+        dark={theme.dark}
+        moving={look.movingBackground}
+        level={page === 'core' ? 1 : 0.5}
+      />
+
+      <div className="app__frame">
+        <TopBar
+          page={page}
+          onNavigate={goTo}
+          waiting={reminders.filter((reminder) => reminder.status !== 'done').length}
+          openPanel={panel}
+          onSearch={() => setSearching(true)}
+          onTogglePanel={(next) => setPanel((open) => (open === next ? null : next))}
+        />
+
+        <main ref={mainRef} className="app__main">
+          {/* The key replays the page's short fade when you switch. */}
+          <div key={page} className={`app__content is-${page}`}>
+            {/* Wait for settings and habits so nothing jumps into place after the first paint. */}
+            {loaded && data.habits && logs && page === 'core' && (
+              <CorePage
+                progress={progress}
+                range={range}
+                onRangeChange={setRange}
+                summary={summary}
+                next={nextText}
+                today={today}
+                weekStartsOn={weekStartsOn}
+                weekEvents={occurrences ?? []}
+                colors={theme.areas}
+                dustOn={look.dust}
+                openRequest={openPart}
+                onToggle={toggle}
+                onAddHabit={(area) => setHabitForm({ area })}
+                onSort={() => setSorting(true)}
+                onOpenDay={(day) => openCalendar({ day })}
+                onOpenStats={() => goTo('stats')}
+              />
+            )}
+            {loaded && data.habits && logs && page === 'stats' && (
+              <StatsPage
+                items={items}
+                progress={progress}
+                range={range}
+                onRangeChange={setRange}
+                summary={summary}
+                today={today}
+                weekStartsOn={weekStartsOn}
+                notify={notify}
+              />
+            )}
+            {loaded && page === 'habits' && (
+              <HabitsPage
+                data={data}
+                summary={summary}
+                progress={due.length ? doneCount / due.length : 0}
+                weekStartsOn={weekStartsOn}
+                view={settings.habitsView}
+                onViewChange={(habitsView) => void update({ habitsView }).catch(() => {})}
+              />
+            )}
+            {loaded && page === 'calendar' && (
+              <CalendarPage
+                key={calendarRequest?.key}
+                request={calendarRequest}
+                status={nextText}
+                weekStartsOn={weekStartsOn}
+                onOpenSettings={() => goTo('settings')}
+              />
+            )}
+            {loaded && page === 'settings' && (
+              <SettingsPage
+                settings={settings}
+                onChange={update}
+                onEditColours={() => setPanel('colours')}
+                notify={notify}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {panel === 'reminders' && (
+        <>
+          <button type="button" className="panel-away" aria-label="Close reminders" onClick={() => setPanel(null)} />
+          <RemindersPanel reminders={reminders} habits={habitsById} />
+        </>
+      )}
+      {panel === 'colours' && (
+        <ColoursPanel look={look} onChange={saveLook} notify={notify} onClose={() => setPanel(null)} />
+      )}
+
+      {searching && (
+        <AppSearch
+          today={today}
+          habits={items.map((item) => item.habit)}
+          look={look}
+          onClose={() => setSearching(false)}
+          onPage={goTo}
+          onArea={(area) => {
+            goTo('core');
+            setOpenPart({ area, key: Date.now() });
+          }}
+          onHabit={(habit) => setHabitForm({ habit })}
+          onNewEvent={() => openCalendar({ day: today, newEvent: true })}
+          onDay={(day) => openCalendar({ day })}
+          onLook={saveLook}
+        />
+      )}
+
+      {habitForm && (
+        <HabitDialog
+          habit={habitForm.habit}
+          defaultArea={habitForm.area}
+          weekStartsOn={weekStartsOn}
+          onClose={() => setHabitForm(null)}
+          onSave={(input) => (habitForm.habit ? data.update(habitForm.habit.id, input) : data.create(input))}
+          onArchive={data.archive}
+          onDelete={data.remove}
+        />
+      )}
+      {sorting && (
+        <SortHabitsDialog
+          habits={progress.unsorted.map((item) => item.habit)}
+          onClose={() => setSorting(false)}
+          onSave={async (choices) => {
+            for (const { habit, area } of choices) {
+              const { name, color, frequency, weekdays, reminderTime } = habit;
+              await data.update(habit.id, { name, color, frequency, weekdays, reminderTime, area });
+            }
+          }}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.message}</span>
+          {toast.undoTo && (
+            <button
+              type="button"
+              onClick={() => {
+                saveLook(toast.undoTo!);
+                setToast(null);
+              }}
+            >
+              Undo
+            </button>
           )}
-          {loaded && page === 'calendar' && (
-            <CalendarPage weekStartsOn={settings.weekStartsOn} onOpenSettings={() => setPage('settings')} />
-          )}
-          {loaded && page === 'settings' && <SettingsPage settings={settings} onChange={update} />}
         </div>
-      </main>
+      )}
+
       {/* Shown wherever you are, until you choose: syncing waits for it. */}
       {sync?.accountChange && (
         <AccountChangedDialog
@@ -62,4 +323,63 @@ export default function App() {
       )}
     </div>
   );
+}
+
+interface AppSearchProps {
+  today: string;
+  habits: Habit[];
+  look: Look;
+  onClose(): void;
+  onPage(page: Page): void;
+  onArea(area: AreaId): void;
+  onHabit(habit?: Habit): void;
+  onNewEvent(): void;
+  onDay(day: string): void;
+  onLook(look: Look): void;
+}
+
+/** Gathers everything Ctrl+K can jump to. Events load only while search is open. */
+function AppSearch({ today, habits, look, onClose, onPage, onArea, onHabit, onNewEvent, onDay, onLook }: AppSearchProps) {
+  const { occurrences } = useEvents(shiftDay(today, -SEARCH_DAYS), shiftDay(today, SEARCH_DAYS));
+
+  const items = useMemo((): SearchItem[] => {
+    // A repeating event appears once, on its next day (or its last one if it's over).
+    const events = new Map<string, EventOccurrenceDto>();
+    for (const o of occurrences ?? []) {
+      const kept = events.get(o.event.id);
+      if (!kept || (kept.day < today && o.day > kept.day)) events.set(o.event.id, o);
+    }
+    const pages: Page[] = ['core', 'habits', 'calendar', 'stats', 'settings'];
+    return [
+      ...pages.map((page) => ({
+        key: `page-${page}`,
+        title: page[0].toUpperCase() + page.slice(1),
+        kind: 'Page',
+        go: () => onPage(page),
+      })),
+      { key: 'new-habit', title: 'New habit', kind: 'Action', go: () => onHabit() },
+      { key: 'new-event', title: 'New event', kind: 'Action', go: onNewEvent },
+      ...AREAS.map(({ id, name }) => ({ key: id, title: name, kind: 'Part of your hexagon', go: () => onArea(id) })),
+      ...habits.map((habit) => ({
+        key: habit.id,
+        title: habit.name,
+        kind: habit.area ? `${areaName(habit.area)} habit` : 'Habit',
+        go: () => onHabit(habit),
+      })),
+      ...[...events.values()].map((o) => ({
+        key: o.event.id,
+        title: o.event.title,
+        kind: `${o.event.kind === 'task' ? 'Task' : 'Event'}, ${format(new Date(`${o.day}T00:00`), 'd MMM')}`,
+        go: () => onDay(o.day),
+      })),
+      ...allProfiles(look).map((profile) => ({
+        key: profile.id,
+        title: profile.name,
+        kind: 'Colour profile',
+        go: () => onLook(applyProfile(look, profile)),
+      })),
+    ];
+  }, [occurrences, habits, look, today]); // the callbacks do the same thing on every render
+
+  return <SearchDialog items={items} onClose={onClose} />;
 }
