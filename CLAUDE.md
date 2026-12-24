@@ -139,6 +139,7 @@ which finishes the Windows app. Then 9 and 10. New work branches off `final-ui`.
 - Keep `/src/core` free of Electron and React imports.
 - Never hardcode or log secrets or tokens.
 - Small, clear commits.
+- When I say 'wrap up the day': run the typecheck, tests and build; check for secrets; make small commits with clear messages; push the current branch. Merge into main only when I've said the phase works, then push main. Update the README's status list when a phase is done. Never force-push. Finish with 3 lines: what was pushed, what's left, what I should test.
 
 ## 11. Decisions
 - **No install scripts (`.npmrc`: `ignore-scripts=true`), decided 2026-11-08.** When npm 11
