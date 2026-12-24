@@ -9,7 +9,8 @@
 
 ## 1. What we're building
 
-A small, quiet desktop app with just two things:
+A small, quiet app with just two things. It must be a real installed app on both **Windows** and
+**Android**, not a webpage. Desktop comes first (Phases 1-8), then Android (Phases 9-10).
 
 1. **Habit tracker**: define habits, tick them off each day, see streaks and a simple history.
 2. **Calendar**: day/week/month views for events and dated tasks, **synced with Google Calendar** so reminders reach my phone through Google's own notifications.
@@ -23,7 +24,8 @@ That's the whole app. No notes, no XP, no ranks, no AI chatbot. Those can come l
 - `date-fns` for dates; `googleapis` for Google Calendar
 - Plain CSS with custom properties (no Tailwind, no component library)
 - Vitest for the logic in `/src/core`
-- Keep habit, streak, and recurrence logic in `/src/core` with no React or Electron imports, so it can be reused for mobile later
+- Android (Phase 9 onwards): Capacitor, reusing the React UI and `/src/core`. Installed as an APK; UI files are bundled in the app, so it opens offline.
+- Keep habit, streak, and recurrence logic in `/src/core` with no React or Electron imports, so the Android app can reuse it
 
 Every table uses UUID primary keys plus `createdAt`, `updatedAt`, and `deletedAt` (soft delete).
 
@@ -85,7 +87,7 @@ Streaks are derived from `HabitLog`, never stored.
 - Export all data as JSON; show the database file location
 
 ## 8. Non-goals (do not build)
-Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, mobile app, analytics, plugins, sharing/inviting attendees, multiple Google accounts.
+Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPhone app, Play Store release, analytics, plugins, sharing/inviting attendees, multiple Google accounts.
 
 ## 9. Build phases (stop and wait for me after each)
 
@@ -96,7 +98,23 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, mob
 5. **Google auth:** OAuth loopback + PKCE, token storage, connect/disconnect in Settings, show connected account.
 6. **Google push sync:** create/update/delete to Google, reminders as overrides, sync state per event.
 7. **Google pull sync:** syncToken incremental sync, 410 handling, conflict rules, offline queue.
-8. **Polish:** empty states, error messages, JSON export, keyboard shortcuts, package installers with `electron-builder`.
+   - 7a. Done: pull, conflicts, read-only invitations, account switch guard.
+   - 7b. One-day changes to repeating events.
+   - 7c. Task ticks synced, sync details in Settings.
+8. **Polish:** stop after each part.
+   - 8a. Speed: the desktop items in section 13.
+   - 8b. Empty states, error messages, JSON export, database location in Settings, keyboard shortcuts.
+   - 8c. Tray icon and launch-at-login; closing the window keeps reminders and sync running.
+   - 8d. Windows installer with `electron-builder`.
+9. **Android app:** see section 12. Stop after each part.
+   - 9a. Capacitor project, app icon, and phone layouts (bottom bar instead of the sidebar, Day view by default). Installs and opens on my phone; no real data yet.
+   - 9b. Local SQLite on the phone and everything offline: habits, streaks, history, calendar.
+   - 9c. Habit reminders as Android notifications.
+   - 9d. Google sign-in and calendar sync on the phone.
+   - 9e. Signed release APK, with steps for installing and updating it.
+10. **Habit sync between PC and phone:** through the hidden app data folder in my own Google Drive.
+   - 10a. Prove both apps can read and write the same file there. Test data only.
+   - 10b. The real merge and sync.
 
 **Done means, for every phase:** it builds with no TypeScript errors, tests pass, and I can run the app and see the feature work. End each phase with the exact commands to run and what to manually test.
 
@@ -124,6 +142,53 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, mob
   go through client.request() with our own small types. (Decided in Phase 5, 2026-11-20.)
 - Tray icon and launch-at-login are deferred to Phase 8. Until then, closing the window quits
   the app and habit reminders stop.
+- Android is in scope, as an installed app and not a webpage (decided 2026-12-23). My phone is
+  Android. Capacitor was chosen over React Native because it reuses the existing React screens.
+
+## 12. Android notes (Phases 9 and 10)
+Don't start or scaffold any of this before Phase 8 is done. Ask before adding each plugin.
+
+- **The seam is `window.api`** (typed in `src/shared/ipc.ts`). The React code already reaches data
+  only through it, so Android provides its own implementation of the same API. Don't fork the screens.
+- **Main-process code doesn't run on Android.** `better-sqlite3`, `node:*`, `safeStorage`, the
+  loopback sign-in and Electron notifications all need Android replacements.
+- **Synchronous vs async database.** `better-sqlite3` is synchronous; Capacitor SQLite plugins are
+  async. The repositories and the sync queue are written synchronously, so before 9b propose how to
+  share them (for example an async database interface) and wait for my OK. Don't copy the sync rules
+  into a second version.
+- **Google sign-in:** use Google's Android authorization API (AuthorizationClient) with an
+  **Android** OAuth client (package name + SHA-1) in the same Google Cloud project. Don't use a
+  custom URI scheme redirect or a sign-in page inside the WebView. No client secret in the APK.
+- **Calendar reminders** still come from Google Calendar. Don't notify twice.
+- **Habit sync (Phase 10):** needs the extra `drive.appdata` scope, so I'll have to reconnect
+  Google. First prove that the desktop and Android clients can both see the same app data file.
+  Merge row by row using `updatedAt` and `deletedAt`. Match habit logs by habit + date, not by id,
+  because both devices can tick the same day. Never overwrite the whole database.
+- **Signing key:** keep it out of git and backed up. Losing it means uninstalling to update.
+- **OneDrive:** Android builds create many small files. Move the repo to e.g. `C:\dev\AwakeN`
+  before 9a.
+
+## 13. Speed
+Measure before and after, and drop a change that doesn't help. Keep the code readable.
+We're staying on Electron + TypeScript, not Rust/Tauri (decided 2026-12-23).
+
+**Desktop (8a)**
+- Minify the renderer and main builds.
+- Load the Calendar and Settings pages only when they're opened.
+- Tick habits on screen at once, then save; undo the tick and show the error if saving fails.
+- Reload the calendar only when events changed, not on every sync status update.
+- Set one timer for the next due reminder instead of checking every 30 seconds. Recalculate it when
+  habits or settings change, at midnight and on wake, and never miss or repeat a reminder.
+- Reuse prepared SQL statements; set SQLite `synchronous = NORMAL` (safe with WAL).
+
+**Tray (8c):** destroy the window when it closes to the tray and recreate it on open, so its memory
+is freed. Reminders and sync live in main and keep running.
+
+**Installer (8d):** package only what's needed. Move `react` and `react-dom` to devDependencies
+(they're already bundled) and keep only the English Electron locale.
+
+**Android (Phase 9):** let Android schedule reminders; sync on open, on resume and after a change,
+with no background polling; group database calls; judge speed on the release APK, not a debug build.
 
 ---
 
