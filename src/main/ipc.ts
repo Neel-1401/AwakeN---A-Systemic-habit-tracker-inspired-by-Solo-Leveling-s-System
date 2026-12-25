@@ -109,9 +109,12 @@ export function registerIpcHandlers(
     deleteEvent(db, parseId(id), new Date(), google.hasAccount());
     sync.kick();
   });
-  handle('events:toggleTaskDone', (id, day) =>
-    toggleTaskDone(db, parseId(id), day === undefined || day === null ? undefined : parseDayKey(day))
-  );
+  handle('events:toggleTaskDone', (id, day) => {
+    const dayKey = day === undefined || day === null ? undefined : parseDayKey(day);
+    const done = toggleTaskDone(db, parseId(id), dayKey, new Date(), google.hasAccount());
+    sync.kick();
+    return done;
+  });
   // No arguments to check: the renderer can only ask, and nothing returned contains a token.
   handle('google:getStatus', () => google.getStatus());
   handle('google:connect', async () => {

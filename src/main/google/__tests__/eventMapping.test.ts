@@ -141,7 +141,7 @@ function asGoogleWould(event: MappableEvent, extra: Partial<GoogleEventResource>
 /** Out to Google and back must give the same event (without its local ID). */
 function roundTrip(event: MappableEvent) {
   const { id: _id, ...rest } = event;
-  expect(fromGoogle(asGoogleWould(event))).toEqual({ ...rest, readOnly: false });
+  expect(fromGoogle(asGoogleWould(event))).toEqual({ done: false, ...rest, readOnly: false });
 }
 
 describe('Google → AwakeN mapping (round trips with the push mapping)', () => {
@@ -183,6 +183,14 @@ describe('Google → AwakeN mapping (round trips with the push mapping)', () => 
   it('special events (birthday, out of office) are read-only; working locations are skipped', () => {
     expect(fromGoogle(asGoogleWould(lecture, { eventType: 'birthday' }))?.readOnly).toBe(true);
     expect(isImportable(asGoogleWould(lecture, { eventType: 'workingLocation' }))).toBe(false);
+  });
+
+  it('a ticked task: a ✓ in front of the title, never on a whole series', () => {
+    const task: MappableEvent = { ...lecture, kind: 'task', recurrenceRule: null, done: true };
+    roundTrip(task);
+    expect(toGooglePatch(task).summary).toBe(`✓ ${lecture.title}`);
+    expect(toGooglePatch({ ...task, kind: 'event' }).summary).toBe(lecture.title);
+    expect(toGooglePatch({ ...task, recurrenceRule: 'RRULE:FREQ=DAILY' }).summary).toBe(lecture.title);
   });
 
   it('one day of a series: Google’s ID for it, its original start, and a patch without a repeat', () => {

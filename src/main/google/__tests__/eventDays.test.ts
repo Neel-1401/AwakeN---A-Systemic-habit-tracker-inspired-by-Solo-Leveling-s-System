@@ -5,6 +5,7 @@ import { occursOn } from '../../../core/calendar';
 import type { EventInput } from '../../../shared/ipc';
 import { runMigrations } from '../../db/migrate';
 import {
+  countDaysToReset,
   createEvent,
   deleteDay,
   deleteEvent,
@@ -561,5 +562,158 @@ describe('(d) the one full sync after updating', () => {
     await queue.syncNow();
     expect(shown()).toEqual(expected);
     expect(rows()).toBe(count);
+  });
+});
+
+describe('task ticks (7c)', () => {
+  const task: EventInput = { ...lecture, kind: 'task', title: 'Report', endAt: on(23, '04:00') };
+  const single: EventInput = { ...task, repeat: null };
+  const ticked = () =>
+    listEventsInRange(db, '2026-11-23', '2026-11-27')
+      .filter((o) => o.done)
+      .map((o) => `${o.startAt.slice(8, 10)} ${o.startAt.slice(11, 16)}`);
+  const titles = (googleId: string) => inGoogle(googleId).map((line) => line.slice(9));
+  const settled = () => {
+    expect(listPending(db)).toEqual([]);
+    expect(listFailed(db)).toEqual([]);
+  };
+
+  it('a one-off task: ticked here shows ✓ in Google, and unticking takes it away', async () => {
+    const { id, googleId } = await syncedSeries(single);
+    toggleTaskDone(db, id, undefined, now, true);
+    await queue.syncNow();
+    expect(google.read(googleId)!.summary).toBe('✓ Report');
+    await queue.syncNow();
+    expect(shown()).toEqual(['23 03:30 Report']);
+    expect(ticked()).toEqual(['23 03:30']);
+    toggleTaskDone(db, id, undefined, now, true);
+    await queue.syncNow();
+    expect(google.read(googleId)!.summary).toBe('Report');
+    settled();
+  });
+
+  it('a one-off task: adding or removing the ✓ in Google ticks or unticks it here', async () => {
+    const { googleId } = await syncedSeries(single);
+    google.change(googleId, { summary: '✅Report' });
+    await queue.syncNow();
+    expect(shown()).toEqual(['23 03:30 Report']);
+    expect(ticked()).toEqual(['23 03:30']);
+    google.change(googleId, { summary: 'Report' });
+    await queue.syncNow();
+    expect(ticked()).toEqual([]);
+    settled();
+  });
+
+  it('a ✓ on an ordinary event is just part of its title', async () => {
+    const { googleId } = await syncedSeries({ ...lecture, repeat: null });
+    google.change(googleId, { summary: '✓ Algorithms' });
+    await queue.syncNow();
+    expect(shown()).toEqual(['23 03:30 ✓ Algorithms']);
+    expect(ticked()).toEqual([]);
+  });
+
+  it('ticked here and in Google at once: no conflict', async () => {
+    const { id, googleId } = await syncedSeries(single);
+    toggleTaskDone(db, id, undefined, now, true);
+    google.change(googleId, { summary: '✓ Report' });
+    await queue.syncNow();
+    expect(ticked()).toEqual(['23 03:30']);
+    settled();
+  });
+
+  it('a repeating task: only the ticked day gets the ✓, both ways', async () => {
+    const { id, googleId } = await syncedSeries(task);
+    toggleTaskDone(db, id, '2026-11-24', now, true);
+    await queue.syncNow();
+    expect(titles(googleId)).toEqual(['Report', '✓ Report', 'Report', 'Report', 'Report']);
+
+    google.change(instanceIdFor(googleId, on(26)), { summary: '✓ Report' });
+    await queue.syncNow();
+    expect(ticked()).toEqual(['24 03:30', '26 03:30']);
+    expect(shown()).toHaveLength(5);
+
+    google.change(instanceIdFor(googleId, on(24)), { summary: 'Report' });
+    await queue.syncNow();
+    expect(ticked()).toEqual(['26 03:30']);
+
+    const day = listEventsInRange(db, '2026-11-26', '2026-11-26')[0];
+    expect(toggleTaskDone(db, day.event.id, undefined, now, true)).toBe(false);
+    await queue.syncNow();
+    expect(titles(googleId)).toEqual(Array(5).fill('Report'));
+    settled();
+  });
+
+  it('made and ticked offline: the task goes first, then the tick', async () => {
+    google.online = false;
+    const series = createEvent(db, task, now, true);
+    toggleTaskDone(db, series.id, '2026-11-24', now, true);
+    expect(listPending(db)).toHaveLength(2);
+    google.online = true;
+    await queue.syncNow();
+    expect(titles(googleIdOf(series.id))[1]).toBe('✓ Report');
+    settled();
+  });
+
+  it('ticks from before 7c are sent once', async () => {
+    const { id, googleId } = await syncedSeries(task);
+    const one = createEvent(db, { ...single, title: 'Bill' }, now, true);
+    await queue.syncNow();
+    const at = now.toISOString();
+    db.prepare('UPDATE events SET completedAt = ? WHERE id = ?').run(at, one.id);
+    db.prepare('INSERT INTO event_completions VALUES (?, ?, ?, ?, ?, ?, NULL)').run('c1', id, '2026-11-25', at, at, at);
+    await queue.syncNow();
+    expect(google.read(googleIdOf(one.id))!.summary).toBe('✓ Bill');
+    expect(titles(googleId)[2]).toBe('✓ Report');
+    settled();
+    google.sent.length = 0;
+    await queue.syncNow();
+    expect(google.sent).toEqual([]);
+  });
+
+  it('renaming every repeat keeps the ticks, here or in Google', async () => {
+    const { id, googleId } = await syncedSeries(task);
+    toggleTaskDone(db, id, '2026-11-24', now, true);
+    await queue.syncNow();
+    updateEvent(db, id, { ...task, title: 'Essay' }, now, true);
+    await queue.syncNow();
+    expect(titles(googleId)[1]).toBe('✓ Essay');
+
+    google.change(googleId, { summary: 'Thesis' });
+    await queue.syncNow();
+    await queue.syncNow();
+    expect(titles(googleId)).toEqual(['Thesis', '✓ Thesis', 'Thesis', 'Thesis', 'Thesis']);
+    expect(ticked()).toEqual(['24 03:30']);
+    settled();
+  });
+
+  it('a new time for every repeat keeps the ticks without a warning, here or in Google', async () => {
+    const { id, googleId } = await syncedSeries(task);
+    toggleTaskDone(db, id, '2026-11-24', now, true);
+    await queue.syncNow();
+    const later = { ...task, startAt: on(23, '05:30'), endAt: on(23, '06:00') };
+    expect(countDaysToReset(db, id, later)).toBe(0);
+    updateEvent(db, id, later, now, true);
+    await queue.syncNow();
+    expect(google.read(instanceIdFor(googleId, on(24, '05:30')))!.summary).toBe('✓ Report');
+    expect(ticked()).toEqual(['24 05:30']);
+
+    google.change(googleId, { start: { dateTime: on(23, '07:30') }, end: { dateTime: on(23, '08:00') } });
+    await queue.syncNow();
+    await queue.syncNow();
+    expect(google.read(instanceIdFor(googleId, on(24, '07:30')))!.summary).toBe('✓ Report');
+    expect(ticked()).toEqual(['24 07:30']);
+    expect(shown()).toHaveLength(5);
+    settled();
+  });
+
+  it('a tick not sent yet follows a series that got a new time in Google', async () => {
+    const { id, googleId } = await syncedSeries(task);
+    toggleTaskDone(db, id, '2026-11-24', now, true);
+    google.change(googleId, { start: { dateTime: on(23, '05:30') }, end: { dateTime: on(23, '06:00') } });
+    await queue.syncNow();
+    expect(google.read(instanceIdFor(googleId, on(24, '05:30')))!.summary).toBe('✓ Report');
+    expect(ticked()).toEqual(['24 05:30']);
+    expect(shown()).toHaveLength(5);
+    settled();
   });
 });

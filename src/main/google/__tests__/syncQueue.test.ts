@@ -476,13 +476,16 @@ describe('SyncQueue: push', () => {
     expect(queue.getStatus()).toMatchObject({ uploadOffer: null, pending: 0, localOnly: 1 });
   });
 
-  it('completing a task only changes it locally (for now)', () => {
+  it('completing a task queues it only when it can reach Google', () => {
     const { queue } = setup();
     const task = addSynced();
     db.prepare(`UPDATE events SET kind = 'task' WHERE id = ?`).run(task.id);
-    expect(toggleTaskDone(db, task.id, undefined, NOW)).toBe(true);
-    expect(stored(task.id).syncState).toBe('synced');
-    expect(queue.getStatus().pending).toBe(0);
+    expect(toggleTaskDone(db, task.id, undefined, NOW, true)).toBe(true);
+    expect(stored(task.id).syncState).toBe('pending');
+    const local = createEvent(db, { ...lecture, kind: 'task' }, NOW, false);
+    toggleTaskDone(db, local.id, undefined, NOW, false);
+    expect(stored(local.id).syncState).toBe('local');
+    expect(queue.getStatus().pending).toBe(1);
   });
 });
 

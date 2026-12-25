@@ -7,17 +7,19 @@ import {
   adoptVersion,
   findDayRow,
   findForGoogle,
+  getPushItem,
   hasUnsentDays,
   insertImported,
   keepLocalVersion,
-  markBothDeleted,
+  markAgreed,
   markDeletedInGoogle,
   overwriteFromGoogle,
+  resendDay,
   reviveResetDays,
   softDeleteFromGoogle,
   type RemoteVersion,
 } from '../db/repositories/eventSync';
-import { releaseDays } from '../db/repositories/events';
+import { isTickOnly, releaseDays, setTickFromGoogle } from '../db/repositories/events';
 import {
   contentOf,
   contentOfEvent,
@@ -51,7 +53,7 @@ export const DAY_NO_LONGER_REPEATS =
 const MAX_NOTE_LENGTH = 300;
 const MAX_TITLE_IN_NOTE = 80;
 
-type Version = Pick<CalendarEvent, 'title' | 'startAt' | 'allDay'> & { deleted?: boolean };
+type Version = Pick<CalendarEvent, 'title' | 'startAt' | 'allDay'> & { deleted?: boolean; done?: boolean };
 
 /** “Dentist”, Tue 3 Dec 2026, 10:00 am: the small "conflict copy" kept of the version that lost. */
 function describeVersion(version: Version): string {
@@ -62,7 +64,7 @@ function describeVersion(version: Version): string {
   const when = version.allDay
     ? format(start, 'EEE d MMM yyyy')
     : `${format(start, 'EEE d MMM yyyy')}, ${format(start, 'h:mm a').toLowerCase()}`;
-  return `“${title}”, ${when}`;
+  return `“${title}”, ${when}${version.done ? ', ticked' : ''}`;
 }
 
 export function googleWonNote(local: Version): string {
@@ -127,15 +129,18 @@ export function applyRemote(db: Database.Database, resource: GoogleEventResource
       return 'unchanged';
     }
     const changedHere = local.syncState === 'pending' || local.syncState === 'error';
-    const localVersion: Version = { ...local, deleted: Boolean(local.deletedAt) };
+    const localVersion: Version = { ...local, deleted: Boolean(local.deletedAt), done: found.done };
 
     if (cancelled) {
       if (local.deletedAt) {
-        markBothDeleted(db, local.id, ids);
+        markAgreed(db, local.id, ids);
         return 'deleted';
       }
       // A series counts as changed here when one of its days was.
-      if (changedHere || hasUnsentDays(db, local.id)) {
+      const series = local.seriesId ? getPushItem(db, local.seriesId)?.event : undefined;
+      // A day that was only ticked: the tick stays, and queueTicks sends it at the series' new time.
+      const onlyTicked = series !== undefined && isTickOnly(local, series, true);
+      if ((changedHere && !onlyTicked) || hasUnsentDays(db, local.id)) {
         // A day comes back cancelled without its series when Google has reset it (applyRemoteDay
         // handles a day that somebody deleted).
         markDeletedInGoogle(db, local.id, ids, local.seriesId ? DAY_NO_LONGER_REPEATS : DELETED_IN_GOOGLE_EDITED_HERE);
@@ -150,8 +155,12 @@ export function applyRemote(db: Database.Database, resource: GoogleEventResource
     if (!imported) return 'skipped';
     const remote: RemoteVersion = { ...ids, ...imported };
     if (!changedHere) {
-      overwriteFromGoogle(db, local.id, remote, null);
+      overwriteFromGoogle(db, local.id, remote, null, now);
       return 'updated';
+    }
+    if (!local.deletedAt && content === contentOfEvent({ ...local, done: found.done })) {
+      markAgreed(db, local.id, ids);
+      return 'unchanged';
     }
     if (content === found.syncedCopy) {
       adoptVersion(db, local.id, ids);
@@ -164,10 +173,15 @@ export function applyRemote(db: Database.Database, resource: GoogleEventResource
       keepLocalVersion(db, local.id, ids, localWonNote(imported));
       return 'local-won';
     }
-    overwriteFromGoogle(db, local.id, remote, googleWonNote(localVersion));
+    overwriteFromGoogle(db, local.id, remote, googleWonNote(localVersion), now);
     reviveResetDays(db, local.id);
     return 'google-won';
   })();
+}
+
+/** The title in a stored copy (contentOf), or null if there's none to read. */
+function titleIn(syncedCopy: string | null): string | null {
+  return syncedCopy?.startsWith('[') ? (JSON.parse(syncedCopy) as [string])[0] : null;
 }
 
 /**
@@ -191,7 +205,9 @@ function applyRemoteDay(
   const plain = content === contentOfEvent(planned);
   const ids = { googleEventId: resource.id, googleEtag: resource.etag ?? null, syncedCopy: content };
   // Google may send little more than the IDs of a deleted day.
-  const version = cancelled ? { ...planned, description: planned.description ?? null } : fromGoogle(resource)!;
+  const version = cancelled
+    ? { ...planned, description: planned.description ?? null, done: undefined }
+    : fromGoogle(resource)!;
   const remote: RemoteVersion = {
     ...ids,
     title: version.title,
@@ -206,6 +222,7 @@ function applyRemoteDay(
     seriesId: series.id,
     originalStart,
     skipped: cancelled,
+    done: version.done,
   };
 
   const found = findDayRow(db, series.id, originalStart) ?? findForGoogle(db, resource.id, null);
@@ -223,11 +240,20 @@ function applyRemoteDay(
       adoptVersion(db, local.id, ids);
       return 'unchanged';
     }
+    // Renaming a whole series in Google also renames its ticked days, which drops their tick. If
+    // the day just got the series' new title, that's what happened: the tick stays and goes back.
+    const renamed = version.title === series.title && titleIn(found.syncedCopy) !== series.title;
+    if (found.done && version.done === false && renamed) {
+      overwriteFromGoogle(db, local.id, { ...remote, done: true }, null, now);
+      resendDay(db, local.id);
+      return 'still-ours';
+    }
     if (plain) {
+      setTickFromGoogle(db, local.id, false, now);
       softDeleteFromGoogle(db, local.id, ids, now);
       return 'deleted';
     }
-    overwriteFromGoogle(db, local.id, remote, null);
+    overwriteFromGoogle(db, local.id, remote, null, now);
     return cancelled ? 'deleted' : 'updated';
   }
 
@@ -239,14 +265,14 @@ function applyRemoteDay(
   const undone = Boolean(local.deletedAt);
   if (cancelled && !undone) {
     if (local.skipped) {
-      overwriteFromGoogle(db, local.id, remote, null);
+      overwriteFromGoogle(db, local.id, remote, null, now);
       return 'deleted';
     }
     markDeletedInGoogle(db, local.id, ids, DELETED_IN_GOOGLE_EDITED_HERE);
     return 'deleted-in-google';
   }
-  if (plain && undone) {
-    markBothDeleted(db, local.id, ids);
+  if (undone ? plain : !local.skipped && content === contentOfEvent({ ...local, done: found.done })) {
+    markAgreed(db, local.id, ids);
     return 'unchanged';
   }
   const googleTime = resource.updated ? Date.parse(resource.updated) : Number.NaN;
@@ -254,6 +280,7 @@ function applyRemoteDay(
     keepLocalVersion(db, local.id, ids, localWonNote({ ...remote, deleted: cancelled }));
     return 'local-won';
   }
-  overwriteFromGoogle(db, local.id, remote, googleWonNote({ ...local, deleted: undone || local.skipped }));
+  const lost = { ...local, deleted: undone || local.skipped, done: found.done };
+  overwriteFromGoogle(db, local.id, remote, googleWonNote(lost), now);
   return 'google-won';
 }

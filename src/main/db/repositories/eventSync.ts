@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { CalendarEvent } from '../../../core/types';
 import type { FailedSyncItem } from '../../../shared/ipc';
-import { rowToEvent, type EventRow } from './events';
+import { isTicked, rowToEvent, setTickFromGoogle, type EventRow } from './events';
 import { getSetting, setSetting } from './settings';
 
 /**
@@ -18,6 +18,8 @@ export interface PushItem {
   /** Deleted events included (deletedAt set): their delete still has to reach Google. */
   event: CalendarEvent;
   changeSeq: number;
+  /** A ticked task: one-off, or one day of a repeating one. */
+  done: boolean;
   /** What Google had when AwakeN last saw it (contentOf), '*' for "whatever it has now", or null: unknown. */
   syncedCopy: string | null;
 }
@@ -29,11 +31,10 @@ export interface GoogleVersion {
   syncedCopy: string | null;
 }
 
-const toItem = (row: EventRow): PushItem => ({
-  event: rowToEvent(row),
-  changeSeq: row.changeSeq,
-  syncedCopy: row.syncedCopy,
-});
+function toItem(db: Database.Database, row: EventRow): PushItem {
+  const event = rowToEvent(row);
+  return { event, changeSeq: row.changeSeq, done: isTicked(db, event), syncedCopy: row.syncedCopy };
+}
 
 const LAST_SYNC_KEY = 'googleLastSyncAt';
 
@@ -43,12 +44,12 @@ export function listPending(db: Database.Database): PushItem[] {
     // Invitations are never pushed (they can't become pending; this makes sure).
     db.prepare(`SELECT * FROM events WHERE syncState = 'pending' AND readOnly = 0
                 ORDER BY seriesId IS NOT NULL, updatedAt, id`).all() as EventRow[]
-  ).map(toItem);
+  ).map((row) => toItem(db, row));
 }
 
 export function getPushItem(db: Database.Database, id: string): PushItem | null {
   const row = db.prepare('SELECT * FROM events WHERE id = ?').get(id) as EventRow | undefined;
-  return row ? toItem(row) : null;
+  return row ? toItem(db, row) : null;
 }
 
 /**
@@ -102,7 +103,8 @@ export function markSettled(db: Database.Database, id: string, changeSeq: number
 
 /**
  * A repeating event was just sent. Google overwrote its changed days' own title, description and
- * reminders with the series', so the days that have their own are queued to be sent again.
+ * reminders with the series', so the days that have their own are queued to be sent again. So are
+ * ticked days, since the tick is part of the title there.
  * Returns how many.
  */
 export function requeueOwnDays(db: Database.Database, seriesId: string): number {
@@ -111,7 +113,16 @@ export function requeueOwnDays(db: Database.Database, seriesId: string): number 
       `UPDATE events SET syncedCopy = '*'
        WHERE seriesId = ? AND deletedAt IS NULL AND skipped = 0 AND googleEventId IS NOT NULL`,
     ).run(seriesId);
-    return db
+    const ticked = (
+      db
+        .prepare(
+          `SELECT * FROM events
+           WHERE seriesId = ? AND deletedAt IS NULL AND skipped = 0 AND syncState = 'synced' AND readOnly = 0`,
+        )
+        .all(seriesId) as EventRow[]
+    ).filter((row) => toItem(db, row).done);
+    for (const row of ticked) resendDay(db, row.id);
+    const own = db
       .prepare(
         `UPDATE events SET syncState = 'pending', changeSeq = changeSeq + 1
          WHERE seriesId = @seriesId AND deletedAt IS NULL AND skipped = 0 AND syncState = 'synced' AND readOnly = 0
@@ -123,6 +134,7 @@ export function requeueOwnDays(db: Database.Database, seriesId: string): number 
            )`,
       )
       .run({ seriesId }).changes;
+    return ticked.length + own;
   })();
 }
 
@@ -154,7 +166,7 @@ export function findDayRow(db: Database.Database, seriesId: string, originalStar
   const row = db
     .prepare('SELECT * FROM events WHERE seriesId = ? AND originalStart = ?')
     .get(seriesId, originalStart) as EventRow | undefined;
-  return row ? toItem(row) : null;
+  return row ? toItem(db, row) : null;
 }
 
 /** A deleted event that never reached Google: nothing to do there. */
@@ -331,7 +343,7 @@ export function findForGoogle(db: Database.Database, googleEventId: string, loca
     (localId
       ? db.prepare('SELECT * FROM events WHERE id = ? AND googleEventId IS NULL').get(localId)
       : undefined)) as EventRow | undefined;
-  return row ? toItem(row) : null;
+  return row ? toItem(db, row) : null;
 }
 
 /** What Google's version of an event sets locally. */
@@ -349,6 +361,8 @@ export interface RemoteVersion extends GoogleVersion {
   seriesId?: string;
   originalStart?: string;
   skipped?: boolean;
+  /** Ticked in Google. undefined: it doesn't say (a deleted day), so the tick here stays. */
+  done?: boolean;
 }
 
 function remoteColumns(remote: RemoteVersion) {
@@ -384,6 +398,7 @@ export function insertImported(db: Database.Database, remote: RemoteVersion, upd
         @recurrenceRule, @googleEventId, @googleEtag, 'synced', @readOnly, @syncedCopy, @seriesId, @originalStart, @skipped,
         @createdAt, @updatedAt, NULL)`,
   ).run({ id, ...remoteColumns(remote), createdAt: now.toISOString(), updatedAt: updated });
+  if (remote.done !== undefined) setTickFromGoogle(db, id, remote.done, now);
   return id;
 }
 
@@ -392,7 +407,13 @@ export function insertImported(db: Database.Database, remote: RemoteVersion, upd
  * the time of your last change here. note: what was overwritten, when it changed in both places;
  * otherwise an existing conflict note is kept.
  */
-export function overwriteFromGoogle(db: Database.Database, id: string, remote: RemoteVersion, note: string | null): void {
+export function overwriteFromGoogle(
+  db: Database.Database,
+  id: string,
+  remote: RemoteVersion,
+  note: string | null,
+  now: Date,
+): void {
   db.prepare(
     `UPDATE events
      SET title = @title, description = @description, startAt = @startAt, endAt = @endAt, allDay = @allDay,
@@ -404,6 +425,12 @@ export function overwriteFromGoogle(db: Database.Database, id: string, remote: R
          changeSeq = changeSeq + 1
      WHERE id = @id`,
   ).run({ id, ...remoteColumns(remote), note });
+  if (remote.done !== undefined) setTickFromGoogle(db, id, remote.done, now);
+}
+
+/** Google's copy of a ticked day lost its tick, but nobody unticked it: send it again. */
+export function resendDay(db: Database.Database, id: string): void {
+  db.prepare(`UPDATE events SET syncState = 'pending', changeSeq = changeSeq + 1 WHERE id = ?`).run(id);
 }
 
 /** Deleted in Google: deleted here too (soft delete, so it can come back). */
@@ -422,8 +449,8 @@ export function softDeleteFromGoogle(
   ).run({ id, now: now.toISOString(), ...google });
 }
 
-/** Deleted in both places: nothing left to do. */
-export function markBothDeleted(
+/** Both places already have the same version (or have both deleted it): nothing left to do. */
+export function markAgreed(
   db: Database.Database,
   id: string,
   google: GoogleVersion,

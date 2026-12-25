@@ -65,7 +65,20 @@ export interface GoogleEventResource {
 export type MappableEvent = Pick<
   CalendarEvent,
   'id' | 'title' | 'description' | 'startAt' | 'endAt' | 'allDay' | 'kind' | 'reminderMinutes' | 'recurrenceRule'
->;
+> & {
+  /** A ticked task (one-off, or one day of a repeating one). */
+  done?: boolean;
+};
+
+/**
+ * Google events have no "done", so a ticked task has a tick in front of its title there. That
+ * shows on the phone too, and adding or removing it in Google ticks or unticks the task.
+ */
+const TICK = '✓ ';
+const TICKED_TITLE = /^\s*[✓✔☑✅]\uFE0F?\s*/u;
+
+const googleTitle = (event: MappableEvent): string =>
+  event.done && event.kind === 'task' && !event.recurrenceRule ? TICK + event.title : event.title;
 
 /** A Google event as AwakeN stores it (everything but the IDs and sync bookkeeping). */
 export interface ImportedEvent {
@@ -78,6 +91,8 @@ export interface ImportedEvent {
   reminderMinutes: number[] | null;
   recurrenceRule: string | null;
   readOnly: boolean;
+  /** Ticked in Google. Always false for events, and for a repeating task as a whole. */
+  done: boolean;
 }
 
 /**
@@ -128,7 +143,7 @@ export function toReminders(minutes: number[] | null): GoogleReminders {
 export function toGoogleInsert(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE): GoogleEventBody {
   const body: GoogleEventBody = {
     id: googleIdFor(event.id),
-    summary: event.title,
+    summary: googleTitle(event),
     start: eventTime(event.startAt, event.allDay, timeZone),
     end: eventTime(event.endAt, event.allDay, timeZone),
     reminders: toReminders(event.reminderMinutes),
@@ -156,7 +171,7 @@ export function toGooglePatch(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE)
       : { date: null, dateTime: new Date(value).toISOString(), timeZone };
   return {
     status: 'confirmed',
-    summary: event.title,
+    summary: googleTitle(event),
     description: event.description || null,
     start: time(event.startAt),
     end: time(event.endAt),
@@ -194,7 +209,7 @@ export function isImportable(resource: GoogleEventResource): boolean {
 /** What contentOf gives for an event that's deleted in Google. */
 export const DELETED_CONTENT = 'deleted';
 
-/** The parts of an event AwakeN syncs, as one string to compare. */
+/** The parts of an event AwakeN syncs, as one string to compare. "done" is only there when it is. */
 export function contentOfEvent(event: Omit<ImportedEvent, 'readOnly'> | MappableEvent): string {
   return JSON.stringify([
     event.title,
@@ -205,6 +220,7 @@ export function contentOfEvent(event: Omit<ImportedEvent, 'readOnly'> | Mappable
     event.kind,
     event.reminderMinutes,
     event.recurrenceRule || null,
+    ...(event.done && event.kind === 'task' && !event.recurrenceRule ? ['done'] : []),
   ]);
 }
 
@@ -250,13 +266,18 @@ export function fromGoogle(resource: GoogleEventResource): ImportedEvent | null 
           (reminders.overrides ?? []).map((o) => o.minutes).filter((m): m is number => typeof m === 'number'),
         );
 
+  const kind = resource.extendedProperties?.private?.awakenKind === 'task' ? 'task' : 'event';
+  const summary = resource.summary?.trim() ?? '';
+  const done = kind === 'task' && !resource.recurrence?.length && TICKED_TITLE.test(summary);
+
   return {
-    title: resource.summary?.trim() || '(No title)',
+    title: (done ? summary.replace(TICKED_TITLE, '') : summary) || '(No title)',
     description: resource.description || null,
     startAt,
     endAt,
     allDay,
-    kind: resource.extendedProperties?.private?.awakenKind === 'task' ? 'task' : 'event',
+    kind,
+    done,
     reminderMinutes,
     recurrenceRule: resource.recurrence?.length ? resource.recurrence.join('\n') : null,
     // Someone else's invitation, or a special kind of event (birthday, out of office, from Gmail).

@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { seriesDaySpan } from '../../core/calendar';
+import { dayOf, occurrencesInRange, seriesDaySpan } from '../../core/calendar';
 import type { SyncStatus } from '../../shared/ipc';
 import {
   adoptGoogleEvent,
@@ -18,9 +18,11 @@ import {
   retryFailed,
   setLastSyncAt,
   setLinkedEmail,
+  softDeleteFromGoogle,
   unlinkAll,
   type PushItem,
 } from '../db/repositories/eventSync';
+import { isTickOnly, queueTicks } from '../db/repositories/events';
 import { applyRemote, DAY_NO_LONGER_REPEATS } from './applyRemote';
 import {
   EVENTS_URL,
@@ -293,6 +295,8 @@ export class SyncQueue {
       return;
     }
 
+    // Before the pull, so ticks Google hasn't seen count as changes made here.
+    queueTicks(this.db);
     if (this.pullRequested) {
       this.emit();
       const outcome = await pullChanges(this.db, (request) => this.request(request), this.now());
@@ -316,6 +320,8 @@ export class SyncQueue {
       this.emit();
     }
 
+    // Again: Google may have given a series a new time, which drops its ticked days there.
+    queueTicks(this.db);
     let deferred = false;
     for (const { event } of listPending(this.db)) {
       const wait = this.serverRetry.get(event.id);
@@ -379,7 +385,7 @@ export class SyncQueue {
   }
 
   private async pushInsert(item: PushItem): Promise<Outcome> {
-    const body = toGoogleInsert(item.event, this.timeZone);
+    const body = toGoogleInsert({ ...item.event, done: item.done }, this.timeZone);
     const reply = await this.request({ method: 'POST', url: EVENTS_URL, data: body });
     if (reply.kind !== 'response') return reply.kind;
     if (isOk(reply.status)) return this.saved(item, reply.data);
@@ -410,7 +416,7 @@ export class SyncQueue {
     const reply = await this.request({
       method: 'PATCH',
       url: eventUrl(event.googleEventId!),
-      data: toGooglePatch(event, this.timeZone),
+      data: toGooglePatch({ ...event, done: item.done }, this.timeZone),
       headers: ifMatch(event.googleEtag),
     });
     if (reply.kind !== 'response') return reply.kind;
@@ -470,7 +476,14 @@ export class SyncQueue {
     if (!missing && !isOk(reply.status)) return this.failed(item, reply);
     const resource = reply.data as GoogleEventResource;
     if (missing || (resource.status === 'cancelled' && !resource.recurringEventId)) {
-      return undone || event.skipped ? this.settled(item) : this.markFailed(item, DAY_NO_LONGER_REPEATS);
+      if (undone || event.skipped) return this.settled(item);
+      if (!isTickOnly(event, series, true)) return this.markFailed(item, DAY_NO_LONGER_REPEATS);
+      // Only ticked: the tick stays. If the series has a new time, the next pass sends it there.
+      const day = dayOf(originalStart);
+      if (occurrencesInRange(series, day, day).some((o) => o.startAt === originalStart)) return this.settled(item);
+      softDeleteFromGoogle(this.db, event.id, { googleEventId, googleEtag: null, syncedCopy: null }, this.now());
+      this.runAgain = true;
+      return 'done';
     }
 
     const content = contentOf(resource);
@@ -492,10 +505,12 @@ export class SyncQueue {
       return 'done';
     }
 
+    const version = undone ? planned : { ...event, done: item.done };
+    if (content === contentOfEvent(version)) return this.saved(item, resource);
     const patch = await this.request({
       method: 'PATCH',
       url,
-      data: toGoogleDayPatch(undone ? planned : event, this.timeZone),
+      data: toGoogleDayPatch(version, this.timeZone),
       headers: ifMatch(resource.etag),
     });
     if (patch.kind !== 'response') return patch.kind;
