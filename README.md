@@ -44,7 +44,7 @@ Early. I’m building it in phases. The first seven are done; Phase 8 (polish an
   - [x] 7b. One-day changes to repeating events
   - [x] 7c. Task ticks synced, sync details in Settings
 - [ ] **8. Polish and installers**, in four steps:
-  - [ ] 8a. Speed (built, being tried out; numbers [below](#speed))
+  - [x] 8a. Speed (numbers [below](#speed))
   - [ ] 8b. Empty states, error messages, JSON export, keyboard shortcuts
   - [ ] 8c. Tray icon and launch at login
   - [ ] 8d. Windows installer
