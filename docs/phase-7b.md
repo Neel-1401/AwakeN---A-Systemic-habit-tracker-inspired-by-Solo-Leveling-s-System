@@ -45,3 +45,26 @@ Design approved by the user; saved here on 2026-12-25. Built on branch `phase-7b
 
 Run the checks, commit, push `phase-7b`, and stop with a list of what to test in real Google Calendar.
 Don't merge into main yet.
+
+## What Google really does (tested 2026-12-25 with temporary events)
+
+Google's documentation doesn't say, so this was checked with test events, since deleted.
+
+| "Every repeat" change | Moved and deleted days | A day's own title, description, reminders |
+|---|---|---|
+| Start time | Reset by Google; deleted days come back | Reset |
+| Repeat that drops those days | Reset by Google | Reset |
+| Repeat that still includes them, or end time only | Kept | Title and description kept |
+| Title or description | Kept | Replaced by the series' new value for that field |
+| Reminders (any patch that includes them) | Kept | Replaced |
+
+Decisions:
+
+- Title, description and reminders: a day keeps its own, as in point 5. After changing the series,
+  AwakeN sends each day's own values again.
+- Any date, time or repeat change warns, then resets, as in point 5. Where Google would have kept a
+  one-day change, AwakeN puts that day back to normal in Google.
+
+Also learned: a changed day's Google ID is the series ID plus its original start; a deleted day can be
+restored; a day's etag changes when its series or another day changes, so an etag alone doesn't prove
+that somebody edited that day. A day Google has reset comes back as cancelled with no link to its series.
