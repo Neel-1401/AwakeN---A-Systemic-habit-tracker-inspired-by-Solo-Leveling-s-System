@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { DEFAULT_LOOK, parseLook, type Look } from '../../../core/theme';
 import type { AppSettings } from '../../../shared/ipc';
+import { prepare } from '../prepare';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   // The design is made for dark first; light and following Windows are one click away.
@@ -20,14 +21,15 @@ const KEYS = {
 } as const;
 
 export function getSetting(db: Database.Database, key: string): string | null {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+  const row = prepare(db, 'SELECT value FROM settings WHERE key = ?').get(key) as
     | { value: string }
     | undefined;
   return row?.value ?? null;
 }
 
 export function setSetting(db: Database.Database, key: string, value: string, now = new Date()): void {
-  db.prepare(
+  prepare(
+    db,
     `INSERT INTO settings (key, value, updatedAt) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt`
   ).run(key, value, now.toISOString());

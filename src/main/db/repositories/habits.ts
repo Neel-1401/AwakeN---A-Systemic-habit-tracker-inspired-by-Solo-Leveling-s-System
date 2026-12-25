@@ -6,6 +6,7 @@ import { isAreaId } from '../../../core/areas';
 import { DEFAULT_HABIT_COLOR, isHabitColor } from '../../../core/palette';
 import type { Habit } from '../../../core/types';
 import type { HabitInput } from '../../../shared/ipc';
+import { prepare } from '../prepare';
 
 interface HabitRow {
   id: string;
@@ -41,7 +42,7 @@ function rowToHabit(row: HabitRow): Habit {
 
 /** A habit that exists and isn't deleted. Archived habits are included. */
 export function getHabit(db: Database.Database, id: string): Habit {
-  const row = db.prepare('SELECT * FROM habits WHERE id = ? AND deletedAt IS NULL').get(id) as
+  const row = prepare(db, 'SELECT * FROM habits WHERE id = ? AND deletedAt IS NULL').get(id) as
     | HabitRow
     | undefined;
   if (!row) throw new Error('Habit not found');
@@ -50,8 +51,7 @@ export function getHabit(db: Database.Database, id: string): Habit {
 
 /** All habits that aren't deleted, archived ones included, oldest first. */
 export function listHabits(db: Database.Database): Habit[] {
-  const rows = db
-    .prepare('SELECT * FROM habits WHERE deletedAt IS NULL ORDER BY createdAt ASC, id ASC')
+  const rows = prepare(db, 'SELECT * FROM habits WHERE deletedAt IS NULL ORDER BY createdAt ASC, id ASC')
     .all() as HabitRow[];
   return rows.map(rowToHabit);
 }
@@ -59,7 +59,8 @@ export function listHabits(db: Database.Database): Habit[] {
 export function createHabit(db: Database.Database, input: HabitInput, now = new Date()): Habit {
   const id = randomUUID();
   const timestamp = now.toISOString();
-  db.prepare(
+  prepare(
+    db,
     `INSERT INTO habits
        (id, name, frequency, weekdays, color, area, reminderTime, startDate,
         archivedAt, createdAt, updatedAt, deletedAt)
@@ -83,7 +84,8 @@ export function updateHabit(
   now = new Date()
 ): Habit {
   const current = getHabit(db, id);
-  db.prepare(
+  prepare(
+    db,
     `UPDATE habits
      SET name = @name, frequency = @frequency, weekdays = @weekdays, color = @color,
          area = @area, reminderTime = @reminderTime, updatedAt = @timestamp
@@ -102,7 +104,7 @@ export function archiveHabit(db: Database.Database, id: string, now = new Date()
   const habit = getHabit(db, id);
   if (habit.archivedAt) return habit;
   const timestamp = now.toISOString();
-  db.prepare('UPDATE habits SET archivedAt = ?, updatedAt = ? WHERE id = ?').run(
+  prepare(db, 'UPDATE habits SET archivedAt = ?, updatedAt = ? WHERE id = ?').run(
     timestamp,
     timestamp,
     id
@@ -112,7 +114,7 @@ export function archiveHabit(db: Database.Database, id: string, now = new Date()
 
 export function restoreHabit(db: Database.Database, id: string, now = new Date()): Habit {
   getHabit(db, id);
-  db.prepare('UPDATE habits SET archivedAt = NULL, updatedAt = ? WHERE id = ?').run(
+  prepare(db, 'UPDATE habits SET archivedAt = NULL, updatedAt = ? WHERE id = ?').run(
     now.toISOString(),
     id
   );
@@ -123,7 +125,7 @@ export function restoreHabit(db: Database.Database, id: string, now = new Date()
 export function deleteHabit(db: Database.Database, id: string, now = new Date()): void {
   getHabit(db, id);
   const timestamp = now.toISOString();
-  db.prepare('UPDATE habits SET deletedAt = ?, updatedAt = ? WHERE id = ?').run(
+  prepare(db, 'UPDATE habits SET deletedAt = ?, updatedAt = ? WHERE id = ?').run(
     timestamp,
     timestamp,
     id

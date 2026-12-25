@@ -6,6 +6,7 @@ import { parseDay, toDay } from '../../../core/dates';
 import { isRepeating, RECURRENCE_RULES, repeatChoice } from '../../../core/recurrence';
 import type { CalendarEvent } from '../../../core/types';
 import type { EventInput, EventOccurrenceDto } from '../../../shared/ipc';
+import { prepare } from '../prepare';
 
 export interface EventRow {
   id: string;
@@ -88,7 +89,7 @@ function inputToColumns(input: EventInput, recurrenceRule: string | null) {
 
 /** An event that exists and isn't deleted. */
 export function getEvent(db: Database.Database, id: string): CalendarEvent {
-  const row = db.prepare('SELECT * FROM events WHERE id = ? AND deletedAt IS NULL').get(id) as
+  const row = prepare(db, 'SELECT * FROM events WHERE id = ? AND deletedAt IS NULL').get(id) as
     | EventRow
     | undefined;
   if (!row) throw new Error('Event not found');
@@ -106,7 +107,8 @@ export function createEvent(
   const recurrenceRule = input.repeat ? RECURRENCE_RULES[input.repeat] : null;
   const id = randomUUID();
   const timestamp = now.toISOString();
-  db.prepare(
+  prepare(
+    db,
     `INSERT INTO events
        (id, title, description, startAt, endAt, allDay, kind, completedAt, reminderMinutes,
         recurrenceRule, googleEventId, googleEtag, syncState, createdAt, updatedAt, deletedAt)
@@ -133,7 +135,7 @@ function ruleAfter(existing: CalendarEvent, input: EventInput): string | null {
 /** The changed and deleted days of a series. */
 function dayRows(db: Database.Database, seriesId: string): CalendarEvent[] {
   return (
-    db.prepare('SELECT * FROM events WHERE seriesId = ? AND deletedAt IS NULL').all(seriesId) as EventRow[]
+    prepare(db, 'SELECT * FROM events WHERE seriesId = ? AND deletedAt IS NULL').all(seriesId) as EventRow[]
   ).map(rowToEvent);
 }
 
@@ -180,7 +182,8 @@ export function countDaysToReset(db: Database.Database, id: string, input: Event
 
 /** Undoes every one-day change. Each row stays, deleted, until Google has that day back to normal. */
 function resetDays(db: Database.Database, seriesId: string, state: CalendarEvent['syncState'], now: string): void {
-  db.prepare(
+  prepare(
+    db,
     `UPDATE events
      SET deletedAt = @now, updatedAt = @now, syncState = @state, syncError = NULL, changeSeq = changeSeq + 1
      WHERE seriesId = @seriesId AND deletedAt IS NULL`
@@ -193,7 +196,8 @@ function resetDays(db: Database.Database, seriesId: string, state: CalendarEvent
  * requeueOwnDays sends the kept ones again.)
  */
 function followSeries(db: Database.Database, before: CalendarEvent, after: CalendarEvent): void {
-  const update = db.prepare(
+  const update = prepare(
+    db,
     `UPDATE events
      SET title = @title, description = @description, kind = @kind, reminderMinutes = @reminderMinutes,
          changeSeq = changeSeq + 1
@@ -233,7 +237,8 @@ export function updateEvent(
   }
   const syncState = stateAfterChange(syncEnabled, existing.googleEventId);
   const timestamp = now.toISOString();
-  const save = db.prepare(
+  const save = prepare(
+    db,
     `UPDATE events
      SET title = @title, description = @description, startAt = @startAt, endAt = @endAt,
          allDay = @allDay, kind = @kind, reminderMinutes = @reminderMinutes,
@@ -255,8 +260,7 @@ export function updateEvent(
 function findDay(db: Database.Database, seriesId: string, originalStart: string) {
   const series = getEvent(db, seriesId);
   if (series.readOnly) throw new Error(READ_ONLY_MESSAGE);
-  const row = db
-    .prepare('SELECT * FROM events WHERE seriesId = ? AND originalStart = ?')
+  const row = prepare(db, 'SELECT * FROM events WHERE seriesId = ? AND originalStart = ?')
     .get(seriesId, originalStart) as EventRow | undefined;
   const day = dayOf(originalStart);
   const planned = occurrencesInRange(series, day, day).find((o) => o.startAt === originalStart);
@@ -282,7 +286,8 @@ function saveDay(
   const id = row?.id ?? randomUUID();
   // A day of a series that's only in AwakeN stays here too, until the series is uploaded.
   const seriesIsLocal = series.syncState === 'local' && !series.googleEventId;
-  db.prepare(
+  prepare(
+    db,
     row
       ? `UPDATE events
          SET title = @title, description = @description, startAt = @startAt, endAt = @endAt, allDay = @allDay,
@@ -343,7 +348,8 @@ export function deleteDay(
 
 /** A series is gone, so its days have nothing left to report: clears their errors and notes. */
 export function releaseDays(db: Database.Database, seriesId: string): void {
-  db.prepare(
+  prepare(
+    db,
     `UPDATE events
      SET syncState = CASE WHEN syncState = 'error' THEN 'pending' ELSE syncState END, syncError = NULL
      WHERE seriesId = ? AND (syncState = 'error' OR syncError IS NOT NULL)`
@@ -361,7 +367,8 @@ export function deleteEvent(db: Database.Database, id: string, now = new Date(),
   if (existing.readOnly) throw new Error(READ_ONLY_MESSAGE);
   if (existing.seriesId) throw new Error(ONE_DAY_ONLY);
   const timestamp = now.toISOString();
-  db.prepare(
+  prepare(
+    db,
     `UPDATE events
      SET deletedAt = ?, updatedAt = ?, syncState = ?, syncError = ${SYNC_ERROR_AFTER_EDIT}, changeSeq = changeSeq + 1
      WHERE id = ?`
@@ -382,8 +389,8 @@ export function listEventsInRange(db: Database.Database, fromDay: string, toDayK
   const lower = toDay(addDays(parseDay(fromDay), -1));
   const upper = toDay(addDays(parseDay(toDayKey), 2));
   const events = (
-    db
-      .prepare(
+    prepare(
+        db,
         `SELECT * FROM events
          WHERE deletedAt IS NULL AND skipped = 0
            AND (recurrenceRule IS NOT NULL OR (startAt < @upper AND endAt >= @lower))`
@@ -395,14 +402,13 @@ export function listEventsInRange(db: Database.Database, fromDay: string, toDayK
   // Matched by local day, not exact time: a rule gives at most one occurrence a day.
   const changedDays = new Set(
     (
-      db
-        .prepare('SELECT seriesId, originalStart FROM events WHERE seriesId IS NOT NULL AND deletedAt IS NULL')
+      prepare(db, 'SELECT seriesId, originalStart FROM events WHERE seriesId IS NOT NULL AND deletedAt IS NULL')
         .all() as { seriesId: string; originalStart: string }[]
     ).map((row) => `${row.seriesId}|${dayOf(row.originalStart)}`)
   );
   const doneDays = new Set(
     (
-      db.prepare('SELECT eventId, day FROM event_completions WHERE deletedAt IS NULL').all() as {
+      prepare(db, 'SELECT eventId, day FROM event_completions WHERE deletedAt IS NULL').all() as {
         eventId: string;
         day: string;
       }[]
@@ -446,8 +452,7 @@ export function isTicked(db: Database.Database, event: CalendarEvent): boolean {
   if (event.kind !== 'task') return false;
   if (!event.seriesId) return !event.recurrenceRule && Boolean(event.completedAt);
   return Boolean(
-    db
-      .prepare('SELECT 1 FROM event_completions WHERE eventId = ? AND day = ? AND deletedAt IS NULL')
+    prepare(db, 'SELECT 1 FROM event_completions WHERE eventId = ? AND day = ? AND deletedAt IS NULL')
       .get(event.seriesId, dayOf(event.originalStart!))
   );
 }
@@ -455,14 +460,16 @@ export function isTicked(db: Database.Database, event: CalendarEvent): boolean {
 /** Ticks or unticks one day of a repeating task. Undo soft-deletes the row; redo brings it back. */
 function setDayDone(db: Database.Database, seriesId: string, day: string, done: boolean, at: string): void {
   if (done) {
-    db.prepare(
+    prepare(
+      db,
       `INSERT INTO event_completions (id, eventId, day, completedAt, createdAt, updatedAt, deletedAt)
        VALUES (@id, @seriesId, @day, @at, @at, @at, NULL)
        ON CONFLICT (eventId, day) DO UPDATE SET deletedAt = NULL, completedAt = @at, updatedAt = @at
        WHERE deletedAt IS NOT NULL`
     ).run({ id: randomUUID(), seriesId, day, at });
   } else {
-    db.prepare(
+    prepare(
+      db,
       `UPDATE event_completions SET deletedAt = @at, updatedAt = @at
        WHERE eventId = @seriesId AND day = @day AND deletedAt IS NULL`
     ).run({ seriesId, day, at });
@@ -471,11 +478,11 @@ function setDayDone(db: Database.Database, seriesId: string, day: string, done: 
 
 /** Google's version of a task was taken over: its tick too. */
 export function setTickFromGoogle(db: Database.Database, id: string, done: boolean, now: Date): void {
-  const event = rowToEvent(db.prepare('SELECT * FROM events WHERE id = ?').get(id) as EventRow);
+  const event = rowToEvent(prepare(db, 'SELECT * FROM events WHERE id = ?').get(id) as EventRow);
   if (event.kind !== 'task' || event.recurrenceRule || isTicked(db, event) === done) return;
   const at = now.toISOString();
   if (event.seriesId) setDayDone(db, event.seriesId, dayOf(event.originalStart!), done, at);
-  else db.prepare('UPDATE events SET completedAt = ? WHERE id = ?').run(done ? at : null, id);
+  else prepare(db, 'UPDATE events SET completedAt = ? WHERE id = ?').run(done ? at : null, id);
 }
 
 /**
@@ -485,20 +492,20 @@ export function setTickFromGoogle(db: Database.Database, id: string, done: boole
  */
 export function queueTicks(db: Database.Database, seriesId: string | null = null): void {
   db.transaction(() => {
-    const oneOff = db
-      .prepare(
+    const oneOff = prepare(
+        db,
         `SELECT id, syncedCopy FROM events
          WHERE @seriesId IS NULL AND kind = 'task' AND completedAt IS NOT NULL AND deletedAt IS NULL
            AND seriesId IS NULL AND recurrenceRule IS NULL AND syncState = 'synced' AND readOnly = 0`
       )
       .all({ seriesId }) as { id: string; syncedCopy: string | null }[];
-    const queue = db.prepare(`UPDATE events SET syncState = 'pending', changeSeq = changeSeq + 1 WHERE id = ?`);
+    const queue = prepare(db, `UPDATE events SET syncState = 'pending', changeSeq = changeSeq + 1 WHERE id = ?`);
     for (const { id, syncedCopy } of oneOff) {
       if (!syncedCopy?.endsWith(',"done"]')) queue.run(id);
     }
 
-    const ticks = db
-      .prepare(
+    const ticks = prepare(
+        db,
         `SELECT c.eventId, c.day, c.updatedAt FROM event_completions c JOIN events e ON e.id = c.eventId
          WHERE c.deletedAt IS NULL AND e.deletedAt IS NULL AND e.kind = 'task' AND e.readOnly = 0
            AND (e.googleEventId IS NOT NULL OR e.syncState = 'pending')
@@ -540,7 +547,8 @@ export function toggleTaskDone(
     const event = getEvent(db, id);
     if (event.kind !== 'task') throw new Error('Only tasks can be marked done');
 
-    const queue = db.prepare(
+    const queue = prepare(
+      db,
       `UPDATE events
        SET updatedAt = @timestamp, syncState = @syncState, syncError = ${SYNC_ERROR_AFTER_EDIT}, changeSeq = changeSeq + 1
        WHERE id = @id`
@@ -548,7 +556,7 @@ export function toggleTaskDone(
 
     if (!event.seriesId && !isRepeating(event.recurrenceRule)) {
       const done = event.completedAt === null;
-      db.prepare('UPDATE events SET completedAt = ?, updatedAt = ? WHERE id = ?').run(
+      prepare(db, 'UPDATE events SET completedAt = ?, updatedAt = ? WHERE id = ?').run(
         done ? timestamp : null,
         timestamp,
         id
@@ -565,8 +573,7 @@ export function toggleTaskDone(
     if (!day) throw new Error('A repeating task needs the day of the occurrence');
     if (!event.seriesId && !occursOn(event, day)) throw new Error('This task does not repeat on that day');
 
-    const done = !db
-      .prepare('SELECT 1 FROM event_completions WHERE eventId = ? AND day = ? AND deletedAt IS NULL')
+    const done = !prepare(db, 'SELECT 1 FROM event_completions WHERE eventId = ? AND day = ? AND deletedAt IS NULL')
       .get(series.id, day);
     setDayDone(db, series.id, day, done, timestamp);
 
