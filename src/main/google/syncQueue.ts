@@ -91,6 +91,8 @@ export interface SyncQueueOptions {
   accountChange?(): SyncStatus['accountChange'];
   /** Electron's net.isOnline(). When false, a pass doesn't even try. */
   isOnline(): boolean;
+  /** See SyncStatus.eventsVersion. */
+  eventsVersion?(): number;
   /** Called whenever the status or an event's sync state may have changed. */
   onStatus?(status: SyncStatus): void;
   now?(): Date;
@@ -220,6 +222,7 @@ export class SyncQueue {
       offline: connection === 'on' && this.offline,
       uploadOffer: connection === 'on' || connection === 'needs-reconnect' ? this.uploadOffer : null,
       localOnly: countLocalOnly(this.db),
+      eventsVersion: this.options.eventsVersion?.() ?? 0,
       accountChange: connection === 'account-changed' ? (this.options.accountChange?.() ?? null) : null,
     };
   }

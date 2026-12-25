@@ -1,8 +1,7 @@
 import type Database from 'better-sqlite3';
 import { Notification, powerMonitor } from 'electron';
-import { checkReminders } from './reminderCheck';
-
-const CHECK_EVERY_MS = 30_000;
+import { checkReminders, nextReminderAt } from './reminderCheck';
+import { startReminderTimer, type ReminderTimer } from './reminderTimer';
 
 /**
  * Shows a quiet desktop notification. Clicking it calls `onClick`.
@@ -26,33 +25,27 @@ export function showNotification(title: string, body: string, onClick: () => voi
 }
 
 /**
- * Checks for due habit reminders right away, then every 30 seconds, and again when the computer
- * wakes from sleep (timers don't run while it's asleep). Returns a function that stops it.
+ * Shows habit reminders when they're due. One timer waits for the next one (see startReminderTimer);
+ * it's set again when the computer wakes, since timers don't run while it's asleep. Call recheck()
+ * after habits, ticks or settings change.
  */
-export function startReminderScheduler(db: Database.Database, onClick: () => void): () => void {
-  let warnedUnsupported = false;
-
-  const check = () => {
-    if (!Notification.isSupported()) {
-      if (!warnedUnsupported) {
-        console.warn('Desktop notifications are not supported here, so habit reminders will not show.');
-        warnedUnsupported = true;
-      }
-      return;
-    }
-    try {
+export function startReminderScheduler(db: Database.Database, onClick: () => void): ReminderTimer {
+  if (!Notification.isSupported()) {
+    console.warn('Desktop notifications are not supported here, so habit reminders will not show.');
+    return { recheck: () => {}, stop: () => {} };
+  }
+  const timer = startReminderTimer(
+    () => {
       for (const notice of checkReminders(db)) showNotification(notice.title, notice.body, onClick);
-    } catch (error) {
-      // One bad check shouldn't stop the timer; the next one may work.
-      console.error('Reminder check failed:', error instanceof Error ? error.message : error);
-    }
-  };
-
-  check();
-  const timer = setInterval(check, CHECK_EVERY_MS);
-  powerMonitor.on('resume', check);
-  return () => {
-    clearInterval(timer);
-    powerMonitor.off('resume', check);
+    },
+    (now) => nextReminderAt(db, now),
+  );
+  powerMonitor.on('resume', timer.recheck);
+  return {
+    recheck: timer.recheck,
+    stop: () => {
+      timer.stop();
+      powerMonitor.off('resume', timer.recheck);
+    },
   };
 }

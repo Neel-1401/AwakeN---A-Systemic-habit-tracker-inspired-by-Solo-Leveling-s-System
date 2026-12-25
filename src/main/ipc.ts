@@ -52,6 +52,8 @@ function handle<C extends IpcChannel>(channel: C, handler: Handler<C>): void {
 }
 
 interface IpcOptions {
+  /** Called after habits, ticks or settings change, so the next reminder is worked out again. */
+  onHabitsChanged?: () => void;
   /** Development only: shows a sample notification for the Settings "Test reminder" button. */
   testReminder?: () => void;
   /** Development only: registers dev:seedSample (left out of packaged builds). */
@@ -70,15 +72,26 @@ export function registerIpcHandlers(
     const testReminder = options.testReminder;
     handle('reminders:test', () => testReminder());
   }
-  if (options.devSeed) handle('dev:seedSample', () => seedSampleData(db));
+  /** Wraps the result of a change to habits, ticks or settings. */
+  const changed = <T>(result: T): T => {
+    options.onHabitsChanged?.();
+    return result;
+  };
+  if (options.devSeed) {
+    handle('dev:seedSample', () => {
+      const added = changed(seedSampleData(db));
+      sync.notify();
+      return added;
+    });
+  }
   handle('habits:list', () => listHabits(db));
-  handle('habits:create', (input) => createHabit(db, parseHabitInput(input)));
-  handle('habits:update', (id, input) => updateHabit(db, parseId(id), parseHabitInput(input)));
-  handle('habits:archive', (id) => archiveHabit(db, parseId(id)));
-  handle('habits:restore', (id) => restoreHabit(db, parseId(id)));
-  handle('habits:delete', (id) => deleteHabit(db, parseId(id)));
+  handle('habits:create', (input) => changed(createHabit(db, parseHabitInput(input))));
+  handle('habits:update', (id, input) => changed(updateHabit(db, parseId(id), parseHabitInput(input))));
+  handle('habits:archive', (id) => changed(archiveHabit(db, parseId(id))));
+  handle('habits:restore', (id) => changed(restoreHabit(db, parseId(id))));
+  handle('habits:delete', (id) => changed(deleteHabit(db, parseId(id))));
   handle('habits:toggleLog', (habitId, dayKey) =>
-    toggleLog(db, parseId(habitId), parseDayKey(dayKey))
+    changed(toggleLog(db, parseId(habitId), parseDayKey(dayKey)))
   );
   handle('habits:getLogs', (from, to) => getLogs(db, ...parseDayRange(from, to)));
   handle('events:listInRange', (from, to) => listEventsInRange(db, ...parseEventRange(from, to)));
@@ -152,7 +165,7 @@ export function registerIpcHandlers(
   handle('settings:get', () => getAppSettings(db));
   handle('settings:update', (changes) => {
     const parsed = parseSettingsChanges(changes);
-    const settings = updateAppSettings(db, parsed);
+    const settings = changed(updateAppSettings(db, parsed));
     // themeSource drives the window frame and the renderer's prefers-color-scheme together.
     if (parsed.theme) nativeTheme.themeSource = settings.theme;
     return settings;

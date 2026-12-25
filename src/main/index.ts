@@ -2,6 +2,7 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, nativeTheme, net, powerMonitor, safeStorage, shell } from 'electron';
 import { MainEvents } from '../shared/ipc';
 import { openDatabase } from './db';
+import { watchEventChanges } from './db/eventChanges';
 import { getAppSettings } from './db/repositories/settings';
 import { loadGoogleConfig } from './google/config';
 import { GoogleAuth } from './google/googleAuth';
@@ -104,11 +105,14 @@ app.whenReady().then(() => {
     },
     accountChange,
     isOnline: () => net.isOnline(),
+    eventsVersion: watchEventChanges(db),
     onStatus: (status) => mainWindow?.webContents.send(MainEvents.syncStatus, status),
   });
   const queue = sync;
 
+  const reminders = startReminderScheduler(db, showToday);
   registerIpcHandlers(db, google, queue, {
+    onHabitsChanged: reminders.recheck,
     devSeed: !app.isPackaged,
     googleTest: !app.isPackaged,
     testReminder: app.isPackaged
@@ -117,7 +121,6 @@ app.whenReady().then(() => {
   });
 
   createWindow();
-  startReminderScheduler(db, showToday);
   // Finds out early if Google has dropped the sign-in; Settings then shows "Reconnect".
   // Then fetches Google's changes and pushes anything still waiting from last time; after that it
   // pushes every 2 minutes and fetches every 10.

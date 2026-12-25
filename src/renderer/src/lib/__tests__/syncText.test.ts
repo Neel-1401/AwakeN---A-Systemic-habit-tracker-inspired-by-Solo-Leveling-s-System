@@ -11,6 +11,7 @@ const base: SyncStatus = {
   offline: false,
   uploadOffer: null,
   localOnly: 0,
+  eventsVersion: 0,
   conflicts: 0,
   lastPulledAt: null,
   pullError: null,

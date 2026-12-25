@@ -129,6 +129,8 @@ export interface SyncStatus {
   uploadOffer: number | null;
   /** Events only in AwakeN (made before connecting, or "Not now"). */
   localOnly: number;
+  /** Goes up whenever a calendar item changes, here or through a sync: time to load them again. */
+  eventsVersion: number;
 }
 
 /**

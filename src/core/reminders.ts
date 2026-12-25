@@ -73,6 +73,21 @@ export function remindersForDay(
 }
 
 /**
+ * When reminders next need a look: the next reminder still to come today, or midnight, when a new
+ * day's reminders start. Both are in local time.
+ */
+export function nextReminderCheck(
+  habits: readonly ReminderHabit[],
+  logsFor: (habitId: string) => readonly HabitCompletion[],
+  now: Date,
+  weekStartsOn: WeekStartsOn = 1,
+): Date {
+  const [year, month, day] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  const upcoming = remindersForDay(habits, logsFor, now, weekStartsOn).find((r) => r.status === 'upcoming');
+  return upcoming ? new Date(year, month, day, 0, minutesOfDay(upcoming.time)) : new Date(year, month, day + 1);
+}
+
+/**
  * The reminders to show as notifications right now. Built on remindersForDay, so a habit fires
  * exactly when the Today card turns it to "Due": it has a reminder time, it's due today (weekly:
  * not done yet this week), it isn't done today, and its time has passed. On top of that, the

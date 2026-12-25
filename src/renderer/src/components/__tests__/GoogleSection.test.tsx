@@ -84,6 +84,7 @@ describe('GoogleSection (Settings → Google Calendar)', () => {
       offline: false,
       uploadOffer: null,
       localOnly: 0,
+      eventsVersion: 0,
     };
     const show = (status: GoogleStatus, details: SyncStatus) =>
       renderToStaticMarkup(
