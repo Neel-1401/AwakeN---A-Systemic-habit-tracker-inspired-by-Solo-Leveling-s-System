@@ -102,8 +102,8 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 
 ## 9. Build phases (stop and wait for me after each)
 
-**Status, 25 Dec 2026:** Phases 1-6, 7a, 7b and the final UI (section 3) are done and on `main`. Next: 7c,
-then 8a-8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
+**Status, 25 Dec 2026:** Phases 1-6, 7a, 7b and the final UI (section 3) are done and on `main`. 7c is
+built and being tested on `phase-7c`. Next: 8a-8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -163,6 +163,10 @@ then 8a-8d, which finishes the Windows app. Then 9 and 10. New work branches off
   stored but no longer shown. The whole look (colours, profiles, effects) is one JSON setting, `look`.
 - Android is in scope, as an installed app and not a webpage (decided 2026-12-23). My phone is
   Android. Capacitor was chosen over React Native because it reuses the existing React screens.
+
+- **Ticks in Google (Phase 7c, 2026-12-25):** a ticked task gets "✓ " in front of its title in Google,
+  because Google events have no "done". A ticked day of a repeating task is a one-day change there
+  (`isTickOnly()`), and doesn't count in the "days will be reset" warning.
 
 ## 12. Android notes (Phases 9 and 10)
 Don't start or scaffold any of this before Phase 8 is done. Ask before adding each plugin.

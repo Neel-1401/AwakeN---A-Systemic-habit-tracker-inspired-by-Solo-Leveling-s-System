@@ -42,7 +42,7 @@ Early. I’m building it in phases. The first six are done, and Phase 7 (pulling
         conflicts settled by the newer change with a note, invitations read-only, and a guard
         against switching Google accounts
   - [x] 7b. One-day changes to repeating events
-  - [ ] 7c. Task ticks synced, sync details in Settings
+  - [ ] 7c. Task ticks synced, sync details in Settings (built; being tried out with real Google Calendar)
 - [ ] 8. Polish and installers
 
 The final look is in too (24 December 2026), across every screen.
@@ -82,7 +82,8 @@ can each be turned off.
 
 Settings also has a **Google Calendar** section. **Connect Google Calendar** opens Google's
 sign-in page in your normal browser; once you allow access, the tab says you can close it and
-Settings shows the connected account. **Disconnect** revokes AwakeN's access with Google and
+Settings shows the connected account and how syncing is going: when changes were last sent and last
+fetched, what's waiting, and what needs a look, with **Sync now**. **Disconnect** revokes AwakeN's access with Google and
 forgets the sign-in. Your events in AwakeN stay as they are. If Google stops accepting the
 sign-in (you removed access, or the Google project is in Testing mode, where sign-ins expire
 after about 7 days), Settings says "Google sign-in expired" and offers **Reconnect**.
@@ -96,8 +97,11 @@ Google (on your phone, say) come back.
 - **What's sent**: title, description, start and end (timed events in the Asia/Kolkata time zone,
   all-day events as dates), the repeat rule (including a custom one set in Google), and each
   reminder as a popup notification instead of the calendar's default reminders (Google allows 5).
-  Tasks become normal Google events with a hidden `awakenKind = task` tag. Ticking a task off
-  only changes it in AwakeN for now.
+  Tasks become normal Google events with a hidden `awakenKind = task` tag.
+- **Ticks**: Google events have no "done", so a ticked task has `✓ ` in front of its title in Google.
+  Adding or removing the ✓ there ticks or unticks it in AwakeN. For a repeating task only that day
+  gets it, and ticks stay when the whole series is renamed or moved. A task with a repeat AwakeN
+  can't show keeps its tick in AwakeN only.
 - **When**: a moment after each change, when the app starts, and every 2 minutes.
 - **Status**: the Calendar toolbar says "Synced 2 min ago", "3 changes waiting" or
   "1 event failed to sync". Click the last one for the list of failed events, each with the
