@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, nativeTheme, net, powerMonitor, safeStorage, shell } from 'electron';
 import { MainEvents } from '../shared/ipc';
@@ -49,6 +50,21 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
+}
+
+/** Asks where to save a JSON file, then writes it. Returns the path, or null if cancelled. */
+async function saveJson(name: string, text: string): Promise<string | null> {
+  const options = {
+    title: 'Export AwakeN data',
+    defaultPath: path.join(app.getPath('documents'), name),
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  };
+  const { canceled, filePath } = mainWindow
+    ? await dialog.showSaveDialog(mainWindow, options)
+    : await dialog.showSaveDialog(options);
+  if (canceled || !filePath) return null;
+  await writeFile(filePath, text, 'utf8');
+  return filePath;
 }
 
 /** Brings the window to the front on the Today tab (used when a reminder is clicked). */
@@ -112,6 +128,9 @@ app.whenReady().then(() => {
 
   const reminders = startReminderScheduler(db, showToday);
   registerIpcHandlers(db, google, queue, {
+    databasePath: dbPath,
+    showDatabase: () => shell.showItemInFolder(dbPath),
+    saveFile: saveJson,
     onHabitsChanged: reminders.recheck,
     devSeed: !app.isPackaged,
     googleTest: !app.isPackaged,

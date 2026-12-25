@@ -50,6 +50,11 @@ const api: AwakenApi = {
   dev: {
     seedSample: () => invoke('dev:seedSample'),
   },
+  data: {
+    export: () => invoke('data:export'),
+    databasePath: () => invoke('data:databasePath'),
+    showDatabase: () => invoke('data:showDatabase'),
+  },
   google: {
     getStatus: () => invoke('google:getStatus'),
     connect: () => invoke('google:connect'),

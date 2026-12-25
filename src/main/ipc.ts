@@ -22,6 +22,7 @@ import {
 } from './db/repositories/habits';
 import { getAppSettings, updateAppSettings } from './db/repositories/settings';
 import { seedSampleData } from './devSeed';
+import { exportData, exportFileName } from './exportData';
 import { dismissNote, listFailed } from './db/repositories/eventSync';
 import type { GoogleAuth } from './google/googleAuth';
 import { accountChangeFor, linkIfSafe } from './google/linkedAccount';
@@ -52,6 +53,10 @@ function handle<C extends IpcChannel>(channel: C, handler: Handler<C>): void {
 }
 
 interface IpcOptions {
+  databasePath: string;
+  showDatabase(): void;
+  /** Asks where to save the text and writes it there. Returns the path, or null if cancelled. */
+  saveFile(name: string, text: string): Promise<string | null>;
   /** Called after habits, ticks or settings change, so the next reminder is worked out again. */
   onHabitsChanged?: () => void;
   /** Development only: shows a sample notification for the Settings "Test reminder" button. */
@@ -66,7 +71,7 @@ export function registerIpcHandlers(
   db: Database.Database,
   google: GoogleAuth,
   sync: SyncQueue,
-  options: IpcOptions = {}
+  options: IpcOptions
 ): void {
   if (options.testReminder) {
     const testReminder = options.testReminder;
@@ -128,6 +133,9 @@ export function registerIpcHandlers(
     sync.kick();
     return done;
   });
+  handle('data:export', () => options.saveFile(exportFileName(), JSON.stringify(exportData(db), null, 2)));
+  handle('data:databasePath', () => options.databasePath);
+  handle('data:showDatabase', () => options.showDatabase());
   // No arguments to check: the renderer can only ask, and nothing returned contains a token.
   handle('google:getStatus', () => google.getStatus());
   handle('google:connect', async () => {

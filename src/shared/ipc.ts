@@ -197,6 +197,11 @@ export interface IpcContract {
   'reminders:test': { args: []; result: void };
   /** Development builds only: fills an empty database with sample habits and events. */
   'dev:seedSample': { args: []; result: { habits: number; events: number } };
+  /** Asks where to save, then writes everything as JSON. Returns the path, or null if cancelled. */
+  'data:export': { args: []; result: string | null };
+  'data:databasePath': { args: []; result: string };
+  /** Opens the database's folder with the file selected. */
+  'data:showDatabase': { args: []; result: void };
   'google:getStatus': { args: []; result: GoogleStatus };
   /**
    * Opens Google's sign-in page in the browser and resolves once the user comes back, gives up,
@@ -273,6 +278,11 @@ export interface AwakenApi {
   dev: {
     /** Development builds only. Refuses unless there are no habits and no events. */
     seedSample(): Promise<{ habits: number; events: number }>;
+  };
+  data: {
+    export(): Promise<string | null>;
+    databasePath(): Promise<string>;
+    showDatabase(): Promise<void>;
   };
   google: {
     getStatus(): Promise<GoogleStatus>;
