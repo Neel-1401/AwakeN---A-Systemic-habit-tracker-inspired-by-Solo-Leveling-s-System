@@ -102,7 +102,8 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 
 ## 9. Build phases (stop and wait for me after each)
 
-**Status, 25 Dec 2026:** Phases 1-6, 7 and the final UI (section 3) and 8a are done and on `main`. Next: 8b-8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
+**Status, 25 Dec 2026:** Phases 1-7, the final UI (section 3) and 8a are done and on `main`.
+8b is built and being tested on `phase-8b`. Next: 8c and 8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -171,6 +172,9 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
   better-sqlite3's default with WAL, so nothing was changed there. The reminder timer waits at most
   30 minutes, so a changed computer clock can't make it miss one. A new stylesheet used only by
   Calendar or Settings must also be imported in `App.tsx`, so the order of the styles stays fixed.
+
+- **Shortcuts (Phase 8b, 2026-12-25):** single keys through `useShortcuts`; `?` lists them. A new one
+  also goes in the list in `ShortcutsDialog.tsx`.
 
 ## 12. Android notes (Phases 9 and 10)
 Don't start or scaffold any of this before Phase 8 is done. Ask before adding each plugin.

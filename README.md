@@ -45,7 +45,7 @@ Early. I’m building it in phases. The first seven are done; Phase 8 (polish an
   - [x] 7c. Task ticks synced, sync details in Settings
 - [ ] **8. Polish and installers**, in four steps:
   - [x] 8a. Speed (numbers [below](#speed))
-  - [ ] 8b. Empty states, error messages, JSON export, keyboard shortcuts
+  - [ ] 8b. Empty states, error messages, JSON export, keyboard shortcuts (built, being tried out)
   - [ ] 8c. Tray icon and launch at login
   - [ ] 8d. Windows installer
 
@@ -57,7 +57,8 @@ part and its habits are projected above the hexagon, where you can tick them off
 to the next part with the arrows. The middle opens **Stats**, with charts for the same period.
 Habits made before the hexagon show up under "Sort them" at the bottom.
 
-`Ctrl+K` searches habits, events, pages and colour profiles.
+`Ctrl+K` searches habits, events, pages and colour profiles. `1` to `5` open the pages, and `?` lists
+every shortcut.
 
 The Habits page has three tabs:
 
@@ -205,6 +206,10 @@ downloads its own binary the first time it runs. If a future upgrade breaks this
 `npm run check:native` will say which runtime failed.
 
 The database ends up in Electron's user data folder (`%APPDATA%\awaken\awaken.db` on Windows).
+Settings shows the exact place and opens the folder.
+
+**Export as JSON** in Settings saves habits (archived ones too), ticks, calendar items and settings to
+one file. Deleted things, the Google account and its sync details are left out. There's no import yet.
 
 ## Speed
 
