@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   RECURRENCE_RULES,
   expandEvent,
+  isRepeating,
   parseRecurrenceRule,
   repeatChoice,
   type RecurringEvent,
@@ -27,7 +28,7 @@ describe('parseRecurrenceRule', () => {
     expect(parseRecurrenceRule(RECURRENCE_RULES.weekdays)).toBe('weekdays');
   });
 
-  it('returns null for no rule and for rules it cannot honour', () => {
+  it('returns null for no rule and for rules the app cannot edit', () => {
     expect(parseRecurrenceRule(null)).toBeNull();
     expect(parseRecurrenceRule(undefined)).toBeNull();
     expect(parseRecurrenceRule('RRULE:FREQ=MONTHLY')).toBeNull();
@@ -112,8 +113,9 @@ describe('expandEvent', () => {
   });
 
   it('shows an unsupported rule as a single event instead of dropping it', () => {
-    const item = event(at(3, 9), at(3, 10), 'RRULE:FREQ=MONTHLY');
+    const item = event(at(3, 9), at(3, 10), 'RRULE:FREQ=HOURLY');
     expect(startDays(expandEvent(item, at(1), at(31)))).toEqual([3]);
+    expect(isRepeating('RRULE:FREQ=HOURLY')).toBe(false);
   });
 
   it('labels any rule it cannot edit as custom, and no rule as null', () => {

@@ -1,4 +1,5 @@
-import { addDays, differenceInCalendarDays, getDay, isValid, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, isValid, parseISO } from 'date-fns';
+import { readRule, repeatOffsets } from './rrule';
 import type { CalendarEvent } from './types';
 
 export type RepeatKind = 'daily' | 'weekly' | 'weekdays';
@@ -18,7 +19,7 @@ export interface Occurrence<T extends RecurringEvent> {
   end: Date;
 }
 
-/** Returns the repeat kind, or null when there is no rule or the rule isn't one we support. */
+/** Returns the repeat kind, or null when there is no rule or the rule isn't one the app can edit. */
 export function parseRecurrenceRule(rule: string | null | undefined): RepeatKind | null {
   const normalized = rule?.trim().toUpperCase();
   const kinds = Object.keys(RECURRENCE_RULES) as RepeatKind[];
@@ -37,11 +38,12 @@ export function repeatChoice(rule: string | null | undefined): RepeatChoice | nu
   return parseRecurrenceRule(rule) ?? 'custom';
 }
 
-function repeatsAt(repeat: RepeatKind, offset: number, date: Date): boolean {
-  if (repeat === 'daily') return true;
-  if (repeat === 'weekly') return offset % 7 === 0;
-  const weekday = getDay(date);
-  return weekday >= 1 && weekday <= 5;
+/**
+ * True when the app knows every date of the rule. False without a rule, and for a rule it can't
+ * read: then only the first date is shown.
+ */
+export function isRepeating(rule: string | null | undefined): boolean {
+  return readRule(rule) !== null;
 }
 
 function overlapsRange(start: Date, end: Date, rangeStart: Date, rangeEnd: Date): boolean {
@@ -52,8 +54,8 @@ function overlapsRange(start: Date, end: Date, rangeStart: Date, rangeEnd: Date)
 /**
  * The occurrences overlapping [rangeStart, rangeEnd), in order. Each one keeps the local clock
  * times of the original, including across daylight saving changes. The event's own start is
- * always an occurrence. An unsupported rule is treated as not repeating; use
- * parseRecurrenceRule to detect that case.
+ * always an occurrence, unless Google removed that date. A rule the app can't read is treated as
+ * not repeating; use isRepeating to detect that case.
  */
 export function expandEvent<T extends RecurringEvent>(
   event: T,
@@ -64,25 +66,10 @@ export function expandEvent<T extends RecurringEvent>(
   const baseEnd = parseISO(event.endAt);
   if (![baseStart, baseEnd, rangeStart, rangeEnd].every(isValid)) return [];
 
-  const repeat = parseRecurrenceRule(event.recurrenceRule);
+  const rule = readRule(event.recurrenceRule);
   const spanDays = Math.max(0, differenceInCalendarDays(baseEnd, baseStart));
-  // Jump close to the range so old events don't walk every day since they began.
-  const firstOffset = repeat
-    ? Math.max(0, differenceInCalendarDays(rangeStart, baseStart) - spanDays - 1)
-    : 0;
-
-  const occurrences: Occurrence<T>[] = [];
-  for (let offset = firstOffset; ; offset += 1) {
-    const start = addDays(baseStart, offset);
-    if (start >= rangeEnd) break;
-
-    if (offset === 0 || (repeat && repeatsAt(repeat, offset, start))) {
-      const end = addDays(baseEnd, offset);
-      if (overlapsRange(start, end, rangeStart, rangeEnd)) {
-        occurrences.push({ event, start, end });
-      }
-    }
-    if (!repeat) break;
-  }
-  return occurrences;
+  const offsets = rule ? repeatOffsets(rule, baseStart, addDays(rangeStart, -spanDays - 1), rangeEnd) : [0];
+  return offsets
+    .map((offset) => ({ event, start: addDays(baseStart, offset), end: addDays(baseEnd, offset) }))
+    .filter(({ start, end }) => overlapsRange(start, end, rangeStart, rangeEnd));
 }
