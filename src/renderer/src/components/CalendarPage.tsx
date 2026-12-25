@@ -52,6 +52,8 @@ interface CalendarPageProps {
   /** "Next: Lab report, 5:00 PM." */
   status: string;
   weekStartsOn: WeekStartsOn;
+  /** Loads the items again when it goes up (see useEvents). */
+  eventsVersion: number | null;
   /** "Needs reconnect" in the sync status goes to Settings. */
   onOpenSettings(): void;
 }
@@ -63,7 +65,7 @@ function weekLabel(first: Date, last: Date): string {
   return `${format(first, 'd MMM yyyy')} – ${format(last, 'd MMM yyyy')}`;
 }
 
-export function CalendarPage({ request, status, weekStartsOn, onOpenSettings }: CalendarPageProps) {
+export function CalendarPage({ request, status, weekStartsOn, eventsVersion, onOpenSettings }: CalendarPageProps) {
   const now = useNow();
   const today = toDay(now);
   const [view, setView] = useState<CalendarView>(() =>
@@ -93,7 +95,7 @@ export function CalendarPage({ request, status, weekStartsOn, onOpenSettings }: 
   // The first day of the period itself (the 1st, for a month).
   const periodStart = view === 'month' ? toDay(startOfMonth(anchorDate)) : days[0];
   const showsToday = view === 'month' ? isSameMonth(anchorDate, now) : days.includes(today);
-  const data = useEvents(days[0], days[days.length - 1]);
+  const data = useEvents(days[0], days[days.length - 1], eventsVersion);
 
   async function attempt(action: () => Promise<void>) {
     try {

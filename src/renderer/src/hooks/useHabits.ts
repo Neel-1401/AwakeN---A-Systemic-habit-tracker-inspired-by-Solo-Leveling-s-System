@@ -1,29 +1,35 @@
-import { useEffect, useState } from 'react';
-import type { Habit } from '../../../core/types';
+import { useEffect, useMemo, useState } from 'react';
+import type { Habit, HabitLog } from '../../../core/types';
 import type { HabitInput } from '../../../shared/ipc';
+import { applyTicks, createTicker, type Ticks } from '../lib/ticks';
+
+/** Streaks need every completion ever made. */
+const EARLIEST_DAY = '1970-01-01';
 
 export interface HabitsData {
   /** null until the first load finishes. Archived habits are included. */
   habits: Habit[] | null;
-  /**
-   * Goes up by one after every change. Log queries list it as a dependency, so they re-run
-   * after a toggle or an edit without each view having to know what changed.
-   */
-  version: number;
+  /** Every completion up to today, or null until the first load finishes. */
+  logs: HabitLog[] | null;
   create(input: HabitInput): Promise<void>;
   update(id: string, input: HabitInput): Promise<void>;
   archive(id: string): Promise<void>;
   restore(id: string): Promise<void>;
   remove(id: string): Promise<void>;
+  /** Shows at once, then saves. If saving fails the tick is undone and this rejects. */
   toggle(habitId: string, day: string): Promise<void>;
 }
 
 /**
- * The habit list plus every action that changes habits or logs. Actions reject with main's
+ * The habits and their logs, plus every action that changes them. Actions reject with main's
  * error message so the caller can show it.
  */
-export function useHabits(): HabitsData {
+export function useHabits(today: string): HabitsData {
   const [habits, setHabits] = useState<Habit[] | null>(null);
+  const [loadedLogs, setLoadedLogs] = useState<HabitLog[] | null>(null);
+  const [ticks, setTicks] = useState<Ticks>(() => new Map());
+  const [ticker] = useState(() => createTicker(window.api.habits.toggleLog, setTicks));
+  // Goes up after every change to a habit, which loads them again. Ticks don't need that.
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -37,6 +43,18 @@ export function useHabits(): HabitsData {
     };
   }, [version]);
 
+  useEffect(() => {
+    let current = true;
+    void window.api.habits.getLogs(EARLIEST_DAY, today).then((list) => {
+      if (current) setLoadedLogs(list);
+    });
+    return () => {
+      current = false;
+    };
+  }, [version, today]);
+
+  const logs = useMemo(() => loadedLogs && applyTicks(loadedLogs, ticks), [loadedLogs, ticks]);
+
   const after =
     <A extends unknown[]>(action: (...args: A) => Promise<unknown>) =>
     async (...args: A) => {
@@ -46,12 +64,13 @@ export function useHabits(): HabitsData {
 
   return {
     habits,
-    version,
+    logs,
     create: after(window.api.habits.create),
     update: after(window.api.habits.update),
     archive: after(window.api.habits.archive),
     restore: after(window.api.habits.restore),
     remove: after(window.api.habits.delete),
-    toggle: after(window.api.habits.toggleLog),
+    toggle: (habitId, day) =>
+      ticker(habitId, day, logs?.some((log) => log.habitId === habitId && log.date === day) ?? false),
   };
 }

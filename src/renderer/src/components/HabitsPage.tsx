@@ -4,7 +4,6 @@ import { toDay, type WeekStartsOn } from '../../../core/dates';
 import type { Habit } from '../../../core/types';
 import type { HabitsView } from '../../../shared/ipc';
 import type { HabitsData } from '../hooks/useHabits';
-import { useLogs } from '../hooks/useLogs';
 import { useNow } from '../hooks/useNow';
 import { errorMessage } from '../lib/format';
 import { buildTodayModel } from '../lib/todayModel';
@@ -37,15 +36,11 @@ const VIEW_TABS = [
 /** null: closed. 'new': adding a habit. A Habit: editing that habit. */
 type DialogState = null | 'new' | Habit;
 
-/** Streaks on Today need every completion ever made. */
-const EARLIEST_DAY = '1970-01-01';
-
 /**
- * Which logs each view needs. Month and Year load 6 extra days on each side so a weekly habit
- * can see the whole of a week that crosses the edge.
+ * Which logs Month and Year need. They get 6 extra days on each side so a weekly habit can see
+ * the whole of a week that crosses the edge.
  */
-function logRange(view: HabitsView, today: string, year: number, month: number) {
-  if (view === 'today') return { from: EARLIEST_DAY, to: today };
+function logRange(view: 'month' | 'year', year: number, month: number) {
   const first = view === 'month' ? new Date(year, month - 1, 1) : new Date(year, 0, 1);
   const last = view === 'month' ? endOfMonth(first) : new Date(year, 11, 31);
   return { from: toDay(addDays(first, -6)), to: toDay(addDays(last, 6)) };
@@ -62,8 +57,13 @@ export function HabitsPage({ data, summary, progress, weekStartsOn, view, onView
   const [shownYear, setShownYear] = useState(now.getFullYear());
   const isThisMonth = shownMonth.year === now.getFullYear() && shownMonth.month === now.getMonth() + 1;
 
-  const range = logRange(view, today, view === 'year' ? shownYear : shownMonth.year, shownMonth.month);
-  const logs = useLogs(range.from, range.to, data.version);
+  // Today shows streaks, which need every completion ever made.
+  const range = view === 'today' ? null : logRange(view, view === 'year' ? shownYear : shownMonth.year, shownMonth.month);
+  const [from, to] = [range?.from, range?.to];
+  const logs = useMemo(
+    () => (from && to && data.logs ? data.logs.filter((log) => log.date >= from && log.date <= to) : data.logs),
+    [data.logs, from, to]
+  );
 
   const todayModel = useMemo(
     () => view === 'today' && data.habits && logs && buildTodayModel(data.habits, logs, today, weekStartsOn),

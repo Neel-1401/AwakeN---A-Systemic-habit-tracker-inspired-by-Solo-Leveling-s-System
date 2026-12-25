@@ -17,17 +17,15 @@ export interface EventsData {
 
 /**
  * Calendar items between two days (inclusive) plus the actions that change them.
- * Like useHabits, every action bumps `version`, which reloads the range. So does every sync
- * update from main, so warning icons appear and clear as the push queue works.
+ * They load again when `eventsVersion` (from the sync status) goes up: main raises it for every
+ * change, made here or by a sync, and sends the new status straight away. null: not known yet.
  */
-export function useEvents(fromDay: string, toDay: string): EventsData {
+export function useEvents(fromDay: string, toDay: string, eventsVersion: number | null): EventsData {
   const key = `${fromDay}|${toDay}`;
-  const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; occurrences: EventOccurrenceDto[] } | null>(null);
 
-  useEffect(() => window.api.events.onSyncStatus(() => setVersion((v) => v + 1)), []);
-
   useEffect(() => {
+    if (eventsVersion === null) return;
     let current = true;
     void window.api.calendar.listInRange(fromDay, toDay).then((occurrences) => {
       if (current) setLoaded({ key, occurrences });
@@ -35,27 +33,17 @@ export function useEvents(fromDay: string, toDay: string): EventsData {
     return () => {
       current = false;
     };
-  }, [fromDay, toDay, key, version]);
+  }, [fromDay, toDay, key, eventsVersion]);
 
-  const after =
-    <A extends unknown[]>(action: (...args: A) => Promise<unknown>) =>
-    async (...args: A) => {
-      await action(...args);
-      setVersion((v) => v + 1);
-    };
-
+  const { calendar } = window.api;
   return {
     occurrences: loaded?.key === key ? loaded.occurrences : null,
-    create: after(window.api.calendar.create),
-    update: after(window.api.calendar.update),
-    remove: after(window.api.calendar.delete),
-    updateDay: after(window.api.calendar.updateDay),
-    removeDay: after(window.api.calendar.deleteDay),
-    toggleTask: after((occurrence: EventOccurrenceDto) =>
-      window.api.calendar.toggleTaskDone(
-        occurrence.event.id,
-        occurrence.event.recurrenceRule ? occurrence.day : undefined,
-      ),
-    ),
+    create: async (input) => void (await calendar.create(input)),
+    update: async (id, input, mayResetDays) => void (await calendar.update(id, input, mayResetDays)),
+    remove: calendar.delete,
+    updateDay: async (id, start, input) => void (await calendar.updateDay(id, start, input)),
+    removeDay: calendar.deleteDay,
+    toggleTask: async ({ event, day }) =>
+      void (await calendar.toggleTaskDone(event.id, event.recurrenceRule ? day : undefined)),
   };
 }

@@ -9,14 +9,26 @@ import type { Habit } from '../../core/types';
 import type { EventOccurrenceDto } from '../../shared/ipc';
 import { Backdrop } from './components/Backdrop';
 import { clockTime } from './components/CalendarItem';
-import { CalendarPage, type CalendarRequest } from './components/CalendarPage';
+// Calendar and Settings load when they're opened, but their styles stay in the same place in the
+// one stylesheet: a different order could change how things look (see electron.vite.config.ts).
+import './components/CalendarMonth.css';
+import './components/SegmentedControl.css';
+import './components/HabitDialog.css';
+import './components/EventDialog.css';
+import './components/Hero.css';
+import './components/PeriodToolbar.css';
+import './components/SyncStatus.css';
+import './components/Tabs.css';
+import './components/TimeGrid.css';
+import type { CalendarRequest } from './components/CalendarPage';
 import { ColoursPanel } from './components/ColourTools';
 import { CorePage } from './components/CorePage';
 import { HabitDialog } from './components/HabitDialog';
 import { HabitsPage } from './components/HabitsPage';
+import { lazyPage } from './components/lazyPage';
 import { RemindersPanel } from './components/RemindersPanel';
 import { SearchDialog, type SearchItem } from './components/SearchDialog';
-import { SettingsPage } from './components/SettingsPage';
+import './components/GoogleSection.css';
 import { SortHabitsDialog } from './components/SortHabitsDialog';
 import { StatsPage } from './components/StatsPage';
 import { AccountChangedDialog, UploadOfferDialog } from './components/SyncStatus';
@@ -24,7 +36,6 @@ import { TopBar, type Page } from './components/TopBar';
 import { useEvents } from './hooks/useEvents';
 import { useGlassLight } from './hooks/useGlassLight';
 import { useHabits } from './hooks/useHabits';
-import { useLogs } from './hooks/useLogs';
 import { useNow } from './hooks/useNow';
 import { useSettings } from './hooks/useSettings';
 import { useSyncStatus } from './hooks/useSyncStatus';
@@ -33,8 +44,9 @@ import { errorMessage } from './lib/format';
 import { allProfiles, applyProfile } from './lib/look';
 import './App.css';
 
-/** Streaks need every completion ever made. */
-const EARLIEST_DAY = '1970-01-01';
+const CalendarPage = lazyPage(() => import('./components/CalendarPage').then((m) => m.CalendarPage));
+const SettingsPage = lazyPage(() => import('./components/SettingsPage').then((m) => m.SettingsPage));
+
 /** How far either side of today search looks for events. */
 const SEARCH_DAYS = 90;
 
@@ -61,8 +73,8 @@ export default function App() {
   const today = toDay(now);
   useGlassLight(look.glass);
 
-  const data = useHabits();
-  const logs = useLogs(EARLIEST_DAY, today, data.version);
+  const data = useHabits(today);
+  const { logs } = data;
   const items = useMemo(
     () => trackHabits(data.habits ?? [], logs ?? [], today, weekStartsOn),
     [data.habits, logs, today, weekStartsOn],
@@ -75,7 +87,8 @@ export default function App() {
   }, [items, now, weekStartsOn]);
 
   const weekStart = toDay(startOfWeek(now, { weekStartsOn }));
-  const { occurrences } = useEvents(weekStart, toDay(addDays(startOfWeek(now, { weekStartsOn }), 6)));
+  const eventsVersion = sync?.eventsVersion ?? null;
+  const { occurrences } = useEvents(weekStart, toDay(addDays(startOfWeek(now, { weekStartsOn }), 6)), eventsVersion);
   const nextEvent = occurrences?.find(
     (o) => !o.event.allDay && o.day === today && o.startAt > now.toISOString() && !o.done,
   );
@@ -221,6 +234,7 @@ export default function App() {
                 request={calendarRequest}
                 status={nextText}
                 weekStartsOn={weekStartsOn}
+                eventsVersion={eventsVersion}
                 onOpenSettings={() => goTo('settings')}
               />
             )}
@@ -249,6 +263,7 @@ export default function App() {
       {searching && (
         <AppSearch
           today={today}
+          eventsVersion={eventsVersion}
           habits={items.map((item) => item.habit)}
           look={look}
           onClose={() => setSearching(false)}
@@ -327,6 +342,7 @@ export default function App() {
 
 interface AppSearchProps {
   today: string;
+  eventsVersion: number | null;
   habits: Habit[];
   look: Look;
   onClose(): void;
@@ -339,8 +355,20 @@ interface AppSearchProps {
 }
 
 /** Gathers everything Ctrl+K can jump to. Events load only while search is open. */
-function AppSearch({ today, habits, look, onClose, onPage, onArea, onHabit, onNewEvent, onDay, onLook }: AppSearchProps) {
-  const { occurrences } = useEvents(shiftDay(today, -SEARCH_DAYS), shiftDay(today, SEARCH_DAYS));
+function AppSearch({
+  today,
+  eventsVersion,
+  habits,
+  look,
+  onClose,
+  onPage,
+  onArea,
+  onHabit,
+  onNewEvent,
+  onDay,
+  onLook,
+}: AppSearchProps) {
+  const { occurrences } = useEvents(shiftDay(today, -SEARCH_DAYS), shiftDay(today, SEARCH_DAYS), eventsVersion);
 
   const items = useMemo((): SearchItem[] => {
     // A repeating event appears once, on its next day (or its last one if it's over).
