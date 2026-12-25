@@ -113,7 +113,7 @@ which finishes the Windows app. Then 9 and 10. New work branches off `final-ui`.
 6. **Google push sync:** create/update/delete to Google, reminders as overrides, sync state per event.
 7. **Google pull sync:** syncToken incremental sync, 410 handling, conflict rules, offline queue.
    - 7a. Done: pull, conflicts, read-only invitations, account switch guard.
-   - 7b. One-day changes to repeating events.
+   - 7b. One-day changes to repeating events. Design: `docs/phase-7b.md`.
    - 7c. Task ticks synced, sync details in Settings.
 8. **Polish:** stop after each part.
    - 8a. Speed: the desktop items in section 13. The final UI added two more places that load events
