@@ -34,7 +34,7 @@ export interface GoogleEventBody {
   end: GoogleEventTime;
   recurrence?: string[] | null;
   reminders: GoogleReminders;
-  extendedProperties?: { private: Record<string, string | null> };
+  extendedProperties?: { private: Record<string, string> };
 }
 
 /**
@@ -143,7 +143,8 @@ export function toGoogleInsert(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE
 /**
  * The body for events.patch. A patch only changes the fields it names and merges nested objects,
  * so anything we no longer have is sent as null, which tells Google to remove it: the other kind
- * of start/end (all-day ↔ timed), the description, the repeat, the task tag. Fields we don't
+ * of start/end (all-day ↔ timed), the description, the repeat. The kind tag is always sent as a
+ * value: Google answers 400 "Required" to a null tag. Fields we don't
  * manage (location, colour, attendees set in Google) are left alone.
  * status 'confirmed' changes nothing for a normal event, and restores one deleted in Google
  * (only sent then on Retry, after AwakeN said it was deleted there but edited here).
@@ -161,7 +162,7 @@ export function toGooglePatch(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE)
     end: time(event.endAt),
     recurrence: toRecurrence(event.recurrenceRule),
     reminders: toReminders(event.reminderMinutes),
-    extendedProperties: { private: { awakenKind: event.kind === 'task' ? 'task' : null } },
+    extendedProperties: { private: { awakenKind: event.kind } },
   };
 }
 

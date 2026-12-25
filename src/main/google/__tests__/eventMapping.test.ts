@@ -98,7 +98,8 @@ describe('Google event mapping', () => {
       description: null,
       recurrence: null,
       start: { date: null, dateTime: '2026-11-23T03:30:00.000Z', timeZone: 'Asia/Kolkata' },
-      extendedProperties: { private: { awakenKind: null } },
+      // Never null: Google answers 400 "Required" to a null tag.
+      extendedProperties: { private: { awakenKind: 'event' } },
     });
   });
 
