@@ -41,7 +41,7 @@ Early. I’m building it in phases. The first six are done, and Phase 7 (pulling
   - [x] 7a. Pull from my primary calendar (incremental, with a full re-sync when Google asks),
         conflicts settled by the newer change with a note, invitations read-only, and a guard
         against switching Google accounts
-  - [ ] 7b. One-day changes to repeating events
+  - [ ] 7b. One-day changes to repeating events (built; being tried out with real Google Calendar)
   - [ ] 7c. Task ticks synced, sync details in Settings
 - [ ] 8. Polish and installers
 
@@ -66,7 +66,7 @@ The **Calendar** page has Day, Week and Month views. Click an empty slot (or the
 add an event there, click an item to edit or delete it. In Month, click a date (or use the arrow
 keys and Enter) to open that day. Tasks get a tick box. Repeats can be every
 day, every week or every weekday; a repeat set somewhere else (say, monthly in Google Calendar)
-is kept as it is when you edit the event. Reminders are sent to Google Calendar with the event,
+is shown on every date it falls on and kept as it is when you edit the event. Reminders are sent to Google Calendar with the event,
 and Google notifies my phone.
 
 Keyboard shortcuts on the Calendar page: `T` today, `J`/`K` (or ←/→) next and previous, `D` `W`
@@ -125,8 +125,16 @@ Google (on your phone, say) come back.
   the toolbar shows "1 sync conflict", and the list has a **Dismiss** button for each note.
   Edited here but deleted in Google: it's never dropped. It's marked failed, and **Retry** puts it
   back in Google (or delete it in AwakeN).
-- **Not yet**: one-day changes to a repeating event made in Google (moving or cancelling just one
-  occurrence) aren't imported; the series shows as it is. That's Phase 7b.
+- **One-day changes to repeating events** (Phase 7b) sync both ways. Opening a repeating item asks
+  **This day only** or **Every repeat**; editing and deleting follow the answer. A new title,
+  description or reminders for every repeat leaves changed days alone, and a day keeps its own. A new
+  date, time or repeat puts changed and deleted days back to normal, here and in Google, after a
+  warning that says how many. If Google's repeat no longer has a day you changed here, your change is
+  kept and marked failed.
+- **Repeats AwakeN can't show** (a few rare rules from other apps): only the first date appears, and
+  the event says so.
+- **Updating to 7b**: the first start saves a copy of the database next to it, as
+  `awaken-backup-before-7b.db`, and the next sync is a full one.
 - **A different Google account**: if you connect an account other than the one your events are
   linked to, syncing pauses and AwakeN asks: **Unlink all events** (they stay in AwakeN, local
   only, nothing changes in either Google account; then the usual upload offer) or **Cancel**

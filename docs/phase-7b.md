@@ -69,23 +69,26 @@ Also learned: a changed day's Google ID is the series ID plus its original start
 restored; a day's etag changes when its series or another day changes, so an etag alone doesn't prove
 that somebody edited that day. A day Google has reset comes back as cancelled with no link to its series.
 
-## Progress (2026-12-25)
+## How it's built (2026-12-25)
 
-Done: this design, the Google check above, the "400 Required" fix, and the rule reader
-(`src/core/rrule.ts`). Not started in the code: everything below.
+All six points and additions a-f are built. Waiting for a try-out with real Google Calendar.
 
-1. **Storage:** migration 0007 adds `seriesId`, `originalStart`, `skipped` and `syncedCopy` to events,
-   with one row per series and original start. `openDatabase` first saves a copy with `VACUUM INTO`,
-   and stops if that fails. The sync token key goes from v1 to v2.
-2. **Repository:** `updateDay`, `deleteDay`, `countDaysToReset`; `updateEvent` refuses to reset days
-   unless told it may. Ticks stay under the series ID and the original day.
-3. **Pull:** collect one-day changes from every page and apply them after the series. Cancelled with a
-   series link = that day is deleted; cancelled without one = Google reset it.
-   `syncedCopy` holds what Google last had, because etags change without a real edit.
-4. **Push:** series first, then its days; a day waits while its series is pending or failed. Fetch
-   the day before patching it. Never patch a cancelled day that has no series link: it could come back
-   as a separate event. After a series is sent, send each day's own title, description and
-   reminders again.
-5. **Dialog:** ask "This day only" or "Every repeat"; the reset warning with Cancel as the default;
-   the "can't be shown" message.
-6. **Tests** for d, e and f, then the README, a visual check, the full checks and the push.
+- **Storage:** migration 0007 adds `seriesId`, `originalStart`, `skipped` and `syncedCopy` to events,
+  with one row per series and original start. `openDatabase` first saves
+  `awaken-backup-before-7b.db` next to the database, and stops if that fails. The sync token key goes
+  from v1 to v2, so the next sync is a full one.
+- **Repository** (`events.ts`): `updateDay`, `deleteDay`, `countDaysToReset`. `updateEvent` refuses to
+  reset days unless told it may. Ticks stay under the series ID and the original day.
+- **Pull** (`pullSync.ts`, `applyRemote.ts`): one-day changes from every page are applied after the
+  series. Cancelled with a series link = that day is deleted; without one = Google reset it.
+  `syncedCopy` holds what Google last had, because etags change without a real edit.
+- **Push** (`syncQueue.ts`): series first, then its days; a day waits while its series is pending or
+  failed. The day is fetched before it's patched. A cancelled day with no series link is never
+  patched: it could come back as a separate event. After a series is sent, the days with their own
+  title, description or reminders are sent again.
+- **A series deleted in Google** while one of its days was changed here and not sent yet: kept and
+  marked failed, like any event edited here and deleted there.
+- **Dialog** (`EventDialog.tsx`): the "This day only" / "Every repeat" question, the reset warning with
+  Cancel focused, and the "can't be shown" message.
+- **Tests:** `eventDays.test.ts` runs the real sync queue against a stand-in that behaves like the
+  table above; `backup.test.ts` covers the copy and the migration.

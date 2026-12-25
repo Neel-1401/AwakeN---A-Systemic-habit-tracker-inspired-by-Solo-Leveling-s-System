@@ -102,7 +102,8 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 
 ## 9. Build phases (stop and wait for me after each)
 
-**Status, 24 Dec 2026:** Phases 1-6, 7a and the final UI (section 3) are done. Next: 7b, 7c, then 8a-8d,
+**Status, 24 Dec 2026:** Phases 1-6, 7a and the final UI (section 3) are done. 7b is built and being tested on
+`phase-7b`. Next: 7c, then 8a-8d,
 which finishes the Windows app. Then 9 and 10. New work branches off `final-ui`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
