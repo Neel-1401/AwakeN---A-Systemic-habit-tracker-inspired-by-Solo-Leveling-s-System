@@ -102,8 +102,7 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 
 ## 9. Build phases (stop and wait for me after each)
 
-**Status, 25 Dec 2026:** Phases 1-6, 7a, 7b and the final UI (section 3) are done and on `main`. 7c is
-built and being tested on `phase-7c`. Next: 8a-8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
+**Status, 25 Dec 2026:** Phases 1-6, 7 and the final UI (section 3) are done and on `main`. Next: 8a-8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -114,7 +113,7 @@ built and being tested on `phase-7c`. Next: 8a-8d, which finishes the Windows ap
 7. **Google pull sync:** syncToken incremental sync, 410 handling, conflict rules, offline queue.
    - 7a. Done: pull, conflicts, read-only invitations, account switch guard.
    - 7b. Done: one-day changes to repeating events. Design: `docs/phase-7b.md`.
-   - 7c. Task ticks synced, sync details in Settings.
+   - 7c. Done: task ticks synced, sync details in Settings.
 8. **Polish:** stop after each part.
    - 8a. Speed: the desktop items in section 13. The final UI added two more places that load events
      (App and search), so include them in "reload only when events changed".

@@ -42,7 +42,7 @@ Early. I’m building it in phases. The first six are done, and Phase 7 (pulling
         conflicts settled by the newer change with a note, invitations read-only, and a guard
         against switching Google accounts
   - [x] 7b. One-day changes to repeating events
-  - [ ] 7c. Task ticks synced, sync details in Settings (built; being tried out with real Google Calendar)
+  - [x] 7c. Task ticks synced, sync details in Settings
 - [ ] 8. Polish and installers
 
 The final look is in too (24 December 2026), across every screen.
