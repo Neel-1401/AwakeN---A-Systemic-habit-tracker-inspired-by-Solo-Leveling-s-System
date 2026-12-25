@@ -1,19 +1,25 @@
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 
 interface EmptyStateProps {
-  onNew(): void;
+  title: string;
+  text: string;
+  /** The button's label. */
+  action: string;
+  icon?: IconName;
+  onAction(): void;
 }
 
-export function EmptyState({ onNew }: EmptyStateProps) {
+/** A card for a page with nothing to show: what's missing, and the button that fixes it. */
+export function EmptyState({ title, text, action, icon, onAction }: EmptyStateProps) {
   return (
     <div className="card fade-in" style={{ padding: 'var(--space-7) var(--space-5)', textAlign: 'center' }}>
-      <h2 style={{ fontSize: '16px', fontWeight: 500 }}>No habits yet</h2>
+      <h2 style={{ fontSize: '16px', fontWeight: 500 }}>{title}</h2>
       <p className="muted" style={{ maxWidth: '40ch', margin: '10px auto' }}>
-        Add something small you want to do regularly, like reading, coding or a gym session.
+        {text}
       </p>
-      <button type="button" className="button button--primary" onClick={onNew}>
-        <Icon name="add" />
-        Add your first habit
+      <button type="button" className="button button--primary" onClick={onAction}>
+        {icon && <Icon name={icon} />}
+        {action}
       </button>
     </div>
   );

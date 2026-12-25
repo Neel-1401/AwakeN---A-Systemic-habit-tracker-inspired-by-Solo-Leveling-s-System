@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_LOOK } from '../../../core/theme';
 import type { AppSettings } from '../../../shared/ipc';
+import { errorMessage } from '../lib/format';
 
 const FALLBACK: AppSettings = {
   theme: 'dark',
@@ -13,15 +14,21 @@ const FALLBACK: AppSettings = {
 export function useSettings() {
   const [settings, setSettings] = useState<AppSettings>(FALLBACK);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   /** Dragging in a colour picker saves many times a second, so only the last answer counts. */
   const latest = useRef(0);
 
-  useEffect(() => {
-    void window.api.settings.get().then((saved) => {
-      setSettings(saved);
-      setLoaded(true);
-    });
-  }, []);
+  function load() {
+    window.api.settings.get().then(
+      (saved) => {
+        setSettings(saved);
+        setLoaded(true);
+        setLoadError(null);
+      },
+      (error) => setLoadError(errorMessage(error)),
+    );
+  }
+  useEffect(load, []);
 
   /** Applies the change on screen straight away, then saves it and keeps what main returns. */
   async function update(changes: Partial<AppSettings>) {
@@ -36,5 +43,5 @@ export function useSettings() {
     }
   }
 
-  return { settings, loaded, update };
+  return { settings, loaded, loadError, reload: load, update };
 }

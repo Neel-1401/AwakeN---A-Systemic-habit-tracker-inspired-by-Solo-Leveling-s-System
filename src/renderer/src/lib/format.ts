@@ -37,12 +37,22 @@ export function formatCountdown(minutes: number): string {
   return rest === 0 ? `in ${hours}h` : `in ${hours}h ${rest}m`;
 }
 
+/** What the database or Windows says when saving goes wrong, and what to show instead. */
+const PLAIN_ERRORS: [RegExp, string][] = [
+  [/disk is full|ENOSPC/, 'There’s no space left on the disk, so this wasn’t saved.'],
+  [/database is locked|EBUSY/, 'Another program is using the file. Close it and try again.'],
+  [/readonly database|EACCES|EPERM|EROFS/, 'Windows didn’t allow saving there. Check the folder and try again.'],
+  [/ENOENT/, 'That folder isn’t there any more. Choose another one.'],
+  [/malformed|not a database|disk I\/O error/, 'The database file can’t be read properly. Settings shows where it is.'],
+];
+
 /**
  * Electron wraps errors thrown in main as
  * "Error invoking remote method 'habits:create': ValidationError: Name is required".
- * This keeps just the last part.
+ * This keeps just the last part, and puts the system's own errors in plain words.
  */
 export function errorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  return message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '');
+  const plain = PLAIN_ERRORS.find(([pattern]) => pattern.test(message));
+  return plain ? plain[1] : message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '');
 }

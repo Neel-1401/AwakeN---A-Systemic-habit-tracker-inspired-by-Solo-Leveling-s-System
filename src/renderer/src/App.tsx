@@ -23,12 +23,15 @@ import './components/TimeGrid.css';
 import type { CalendarRequest } from './components/CalendarPage';
 import { ColoursPanel } from './components/ColourTools';
 import { CorePage } from './components/CorePage';
+import { ErrorBanner } from './components/ErrorBanner';
 import { HabitDialog } from './components/HabitDialog';
 import { HabitsPage } from './components/HabitsPage';
 import { lazyPage } from './components/lazyPage';
+import { PageBoundary } from './components/PageBoundary';
 import { RemindersPanel } from './components/RemindersPanel';
 import { SearchDialog, type SearchItem } from './components/SearchDialog';
 import './components/GoogleSection.css';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { SortHabitsDialog } from './components/SortHabitsDialog';
 import { StatsPage } from './components/StatsPage';
 import { AccountChangedDialog, UploadOfferDialog } from './components/SyncStatus';
@@ -38,6 +41,7 @@ import { useGlassLight } from './hooks/useGlassLight';
 import { useHabits } from './hooks/useHabits';
 import { useNow } from './hooks/useNow';
 import { useSettings } from './hooks/useSettings';
+import { useShortcuts } from './hooks/useShortcuts';
 import { useSyncStatus } from './hooks/useSyncStatus';
 import { useTheme } from './hooks/useTheme';
 import { errorMessage } from './lib/format';
@@ -50,6 +54,9 @@ const SettingsPage = lazyPage(() => import('./components/SettingsPage').then((m)
 /** How far either side of today search looks for events. */
 const SEARCH_DAYS = 90;
 
+/** The top bar's order, for the number keys. */
+const PAGE_ORDER: Page[] = ['core', 'habits', 'calendar', 'stats', 'settings'];
+
 /** null: closed. Otherwise the habit to edit, or the part a new one starts in. */
 type HabitForm = null | { habit?: Habit; area?: AreaId };
 
@@ -58,6 +65,7 @@ export default function App() {
   const [range, setRange] = useState<Range>('week');
   const [panel, setPanel] = useState<'colours' | 'reminders' | null>(null);
   const [searching, setSearching] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [habitForm, setHabitForm] = useState<HabitForm>(null);
   const [sorting, setSorting] = useState(false);
   const [openPart, setOpenPart] = useState<{ area: AreaId; key: number } | null>(null);
@@ -65,7 +73,7 @@ export default function App() {
   const [toast, setToast] = useState<{ message: string; undoTo?: Look } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
 
-  const { settings, loaded, update } = useSettings();
+  const { settings, loaded, update, ...stored } = useSettings();
   const { look, weekStartsOn } = settings;
   const theme = useTheme(look);
   const sync = useSyncStatus();
@@ -88,12 +96,13 @@ export default function App() {
 
   const weekStart = toDay(startOfWeek(now, { weekStartsOn }));
   const eventsVersion = sync?.eventsVersion ?? null;
-  const { occurrences } = useEvents(weekStart, toDay(addDays(startOfWeek(now, { weekStartsOn }), 6)), eventsVersion);
+  const { occurrences, loadError: weekError } = useEvents(weekStart, toDay(addDays(startOfWeek(now, { weekStartsOn }), 6)), eventsVersion);
   const nextEvent = occurrences?.find(
     (o) => !o.event.allDay && o.day === today && o.startAt > now.toISOString() && !o.done,
   );
   const nextText = nextEvent
     ? `Next: ${nextEvent.event.title}, ${clockTime(nextEvent.startAt)}.`
+    : weekError ? 'Your calendar couldn’t be loaded.'
     : 'Nothing else on the calendar today.';
 
   const due = items.filter((item) => item.due);
@@ -135,7 +144,7 @@ export default function App() {
     () =>
       window.api.events.onShowToday(() => {
         goTo('habits');
-        void update({ habitsView: 'today' }).catch(() => {});
+        update({ habitsView: 'today' }).catch((error) => notify(errorMessage(error)));
       }),
     // Subscribe once. Both only use state setters and window.api, so the first copy is fine.
     [],
@@ -156,6 +165,14 @@ export default function App() {
     addEventListener('keydown', onKeyDown);
     return () => removeEventListener('keydown', onKeyDown);
   }, []);
+
+  useShortcuts({
+    ...Object.fromEntries(PAGE_ORDER.map((name, i) => [String(i + 1), () => goTo(name)])),
+    '?': () => setShowShortcuts(true),
+  });
+
+  // Without settings and habits there's no page to show, so say why instead of staying blank.
+  const loadError = stored.loadError ?? data.loadError;
 
   const classes = ['app'];
   if (look.glass) classes.push('app--glass');
@@ -185,67 +202,81 @@ export default function App() {
         <main ref={mainRef} className="app__main">
           {/* The key replays the page's short fade when you switch. */}
           <div key={page} className={`app__content is-${page}`}>
-            {/* Wait for settings and habits so nothing jumps into place after the first paint. */}
-            {loaded && data.habits && logs && page === 'core' && (
-              <CorePage
-                progress={progress}
-                range={range}
-                onRangeChange={setRange}
-                summary={summary}
-                next={nextText}
-                today={today}
-                weekStartsOn={weekStartsOn}
-                weekEvents={occurrences ?? []}
-                colors={theme.areas}
-                dustOn={look.dust}
-                openRequest={openPart}
-                onToggle={toggle}
-                onAddHabit={(area) => setHabitForm({ area })}
-                onSort={() => setSorting(true)}
-                onOpenDay={(day) => openCalendar({ day })}
-                onOpenStats={() => goTo('stats')}
+            {loadError && (
+              <ErrorBanner
+                message={`AwakeN couldn’t load your data. ${loadError}`}
+                onRetry={() => {
+                  stored.reload();
+                  data.reload();
+                }}
               />
             )}
-            {loaded && data.habits && logs && page === 'stats' && (
-              <StatsPage
-                items={items}
-                progress={progress}
-                range={range}
-                onRangeChange={setRange}
-                summary={summary}
-                today={today}
-                weekStartsOn={weekStartsOn}
-                notify={notify}
-              />
-            )}
-            {loaded && page === 'habits' && (
-              <HabitsPage
-                data={data}
-                summary={summary}
-                progress={due.length ? doneCount / due.length : 0}
-                weekStartsOn={weekStartsOn}
-                view={settings.habitsView}
-                onViewChange={(habitsView) => void update({ habitsView }).catch(() => {})}
-              />
-            )}
-            {loaded && page === 'calendar' && (
-              <CalendarPage
-                key={calendarRequest?.key}
-                request={calendarRequest}
-                status={nextText}
-                weekStartsOn={weekStartsOn}
-                eventsVersion={eventsVersion}
-                onOpenSettings={() => goTo('settings')}
-              />
-            )}
-            {loaded && page === 'settings' && (
-              <SettingsPage
-                settings={settings}
-                onChange={update}
-                onEditColours={() => setPanel('colours')}
-                notify={notify}
-              />
-            )}
+            <PageBoundary>
+              {/* Wait for settings and habits so nothing jumps into place after the first paint. */}
+              {loaded && data.habits && logs && page === 'core' && (
+                <CorePage
+                  progress={progress}
+                  range={range}
+                  onRangeChange={setRange}
+                  summary={summary}
+                  next={nextText}
+                  today={today}
+                  weekStartsOn={weekStartsOn}
+                  weekEvents={occurrences ?? []}
+                  colors={theme.areas}
+                  dustOn={look.dust}
+                  openRequest={openPart}
+                  isEmpty={data.habits.length === 0}
+                  onToggle={toggle}
+                  onAddHabit={(area) => setHabitForm({ area })}
+                  onSort={() => setSorting(true)}
+                  onOpenDay={(day) => openCalendar({ day })}
+                  onOpenStats={() => goTo('stats')}
+                />
+              )}
+              {loaded && data.habits && logs && page === 'stats' && (
+                <StatsPage
+                  items={items}
+                  progress={progress}
+                  range={range}
+                  onRangeChange={setRange}
+                  summary={summary}
+                  today={today}
+                  weekStartsOn={weekStartsOn}
+                  notify={notify}
+                  onAddHabit={() => setHabitForm({})}
+                />
+              )}
+              {loaded && page === 'habits' && (
+                <HabitsPage
+                  data={data}
+                  summary={summary}
+                  progress={due.length ? doneCount / due.length : 0}
+                  weekStartsOn={weekStartsOn}
+                  view={settings.habitsView}
+                  onViewChange={(habitsView) => void update({ habitsView }).catch((error) => notify(errorMessage(error)))}
+                />
+              )}
+              {loaded && page === 'calendar' && (
+                <CalendarPage
+                  key={calendarRequest?.key}
+                  request={calendarRequest}
+                  status={nextText}
+                  weekStartsOn={weekStartsOn}
+                  eventsVersion={eventsVersion}
+                  onOpenSettings={() => goTo('settings')}
+                />
+              )}
+              {loaded && page === 'settings' && (
+                <SettingsPage
+                  settings={settings}
+                  onChange={update}
+                  onEditColours={() => setPanel('colours')}
+                  notify={notify}
+                  onShowShortcuts={() => setShowShortcuts(true)}
+                />
+              )}
+            </PageBoundary>
           </div>
         </main>
       </div>
@@ -276,6 +307,7 @@ export default function App() {
           onNewEvent={() => openCalendar({ day: today, newEvent: true })}
           onDay={(day) => openCalendar({ day })}
           onLook={saveLook}
+          onShortcuts={() => setShowShortcuts(true)}
         />
       )}
 
@@ -290,6 +322,7 @@ export default function App() {
           onDelete={data.remove}
         />
       )}
+      {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {sorting && (
         <SortHabitsDialog
           habits={progress.unsorted.map((item) => item.habit)}
@@ -333,7 +366,7 @@ export default function App() {
         <UploadOfferDialog
           key={sync.uploadOffer}
           count={sync.uploadOffer}
-          onAnswer={(upload) => void window.api.sync.answerUpload(upload).catch(() => {})}
+          onAnswer={(upload) => void window.api.sync.answerUpload(upload).catch((error) => notify(errorMessage(error)))}
         />
       )}
     </div>
@@ -352,6 +385,7 @@ interface AppSearchProps {
   onNewEvent(): void;
   onDay(day: string): void;
   onLook(look: Look): void;
+  onShortcuts(): void;
 }
 
 /** Gathers everything Ctrl+K can jump to. Events load only while search is open. */
@@ -367,6 +401,7 @@ function AppSearch({
   onNewEvent,
   onDay,
   onLook,
+  onShortcuts,
 }: AppSearchProps) {
   const { occurrences } = useEvents(shiftDay(today, -SEARCH_DAYS), shiftDay(today, SEARCH_DAYS), eventsVersion);
 
@@ -377,9 +412,8 @@ function AppSearch({
       const kept = events.get(o.event.id);
       if (!kept || (kept.day < today && o.day > kept.day)) events.set(o.event.id, o);
     }
-    const pages: Page[] = ['core', 'habits', 'calendar', 'stats', 'settings'];
     return [
-      ...pages.map((page) => ({
+      ...PAGE_ORDER.map((page) => ({
         key: `page-${page}`,
         title: page[0].toUpperCase() + page.slice(1),
         kind: 'Page',
@@ -387,6 +421,7 @@ function AppSearch({
       })),
       { key: 'new-habit', title: 'New habit', kind: 'Action', go: () => onHabit() },
       { key: 'new-event', title: 'New event', kind: 'Action', go: onNewEvent },
+      { key: 'shortcuts', title: 'Keyboard shortcuts', kind: 'Help', go: onShortcuts },
       ...AREAS.map(({ id, name }) => ({ key: id, title: name, kind: 'Part of your hexagon', go: () => onArea(id) })),
       ...habits.map((habit) => ({
         key: habit.id,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { WeekStartsOn } from '../../../core/dates';
 import type { Look } from '../../../core/theme';
 import type { AppSettings, ThemeSetting } from '../../../shared/ipc';
@@ -7,6 +7,7 @@ import { useNow } from '../hooks/useNow';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 import { errorMessage } from '../lib/format';
 import { ColourProfiles } from './ColourTools';
+import { ErrorBanner } from './ErrorBanner';
 import { GoogleSection } from './GoogleSection';
 import { Icon } from './Icon';
 import { SegmentedControl } from './SegmentedControl';
@@ -17,6 +18,7 @@ interface SettingsPageProps {
   onChange(changes: Partial<AppSettings>): Promise<void>;
   onEditColours(): void;
   notify(message: string, undoTo?: Look): void;
+  onShowShortcuts(): void;
 }
 
 const THEME_OPTIONS = [
@@ -36,7 +38,7 @@ const EFFECTS = [
   { key: 'glass', label: 'Frosted glass cards' },
 ] as const;
 
-export function SettingsPage({ settings, onChange, onEditColours, notify }: SettingsPageProps) {
+export function SettingsPage({ settings, onChange, onEditColours, notify, onShowShortcuts }: SettingsPageProps) {
   const [error, setError] = useState<string | null>(null);
 
   function change(changes: Partial<AppSettings>) {
@@ -53,11 +55,7 @@ export function SettingsPage({ settings, onChange, onEditColours, notify }: Sett
         <h1>Settings</h1>
       </header>
 
-      {error && (
-        <div className="error-banner" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
       <section className="card settings-card">
         <h2>Look</h2>
@@ -124,19 +122,88 @@ export function SettingsPage({ settings, onChange, onEditColours, notify }: Sett
       </section>
 
       <section className="card settings-card">
-        <GoogleSettings />
+        <GoogleSettings notify={notify} />
+      </section>
+
+      <DataCard notify={notify} />
+
+      <section className="card settings-card">
+        <div className="settings-row">
+          <div>
+            <h2>Keyboard shortcuts</h2>
+            <p className="muted settings-hint">
+              Press <kbd>?</kbd> anywhere to see them.
+            </p>
+          </div>
+          <button type="button" className="button" onClick={onShowShortcuts}>
+            Show shortcuts
+          </button>
+        </div>
       </section>
     </div>
   );
 }
 
+/** Export everything as a file, and where the database is. */
+function DataCard({ notify }: { notify(message: string): void }) {
+  const [path, setPath] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fail = (caught: unknown) => setError(errorMessage(caught));
+  useEffect(() => {
+    window.api.data.databasePath().then(setPath, fail);
+  }, []);
+
+  function exportAll() {
+    setBusy(true);
+    setError(null);
+    window.api.data
+      .export()
+      .then((file) => file && notify(`Exported as ${file.split(/[\\/]/).pop()}`), fail)
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <section className="card settings-card">
+      <h2>Your data</h2>
+      <div className="settings-row">
+        <div>
+          <h3>Export</h3>
+          <p className="muted settings-hint">
+            Saves your habits, ticks, calendar and settings as one JSON file. Your Google sign-in isn’t in it.
+          </p>
+        </div>
+        <button type="button" className="button" disabled={busy} onClick={exportAll}>
+          {busy ? 'Exporting…' : 'Export as JSON'}
+        </button>
+      </div>
+      <div className="settings-row">
+        <div>
+          <h3>Database</h3>
+          <p className="muted settings-hint settings-path">{path}</p>
+        </div>
+        <button type="button" className="button" onClick={() => window.api.data.showDatabase().catch(fail)}>
+          Show in folder
+        </button>
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Connects the Google section to main. */
-function GoogleSettings() {
+function GoogleSettings({ notify }: { notify(message: string): void }) {
   const google = useGoogle();
   const sync = useSyncStatus();
   const now = useNow();
   const [showIssues, setShowIssues] = useState(false);
-  if (!google.status) return null;
+  if (!google.status) {
+    return google.loadError && <ErrorBanner message={`Google Calendar’s status couldn’t be loaded. ${google.loadError}`} />;
+  }
   return (
     <>
       <GoogleSection
@@ -147,7 +214,7 @@ function GoogleSettings() {
         onDisconnect={google.disconnect}
         onTest={import.meta.env.DEV ? () => window.api.google.testConnection() : undefined}
         localOnly={sync?.localOnly ?? 0}
-        onUpload={() => void window.api.sync.uploadLocal().catch(() => {})}
+        onUpload={() => void window.api.sync.uploadLocal().catch((error) => notify(errorMessage(error)))}
         sync={sync}
         now={now}
         onShowIssues={() => setShowIssues(true)}

@@ -3,6 +3,7 @@ import { areaName, AREA_IDS, type AreaId } from '../../../core/areas';
 import type { WeekStartsOn } from '../../../core/dates';
 import type { Progress, Range } from '../../../core/progress';
 import type { EventOccurrenceDto } from '../../../shared/ipc';
+import { useShortcuts } from '../hooks/useShortcuts';
 import { createDust, type Dust, type Speck } from '../lib/dust';
 import {
   BOARD,
@@ -42,7 +43,10 @@ interface CorePageProps {
   /** A part to open straight away, from search. `key` changes on every request. */
   openRequest: { area: AreaId; key: number } | null;
   onToggle(habitId: string): void;
-  onAddHabit(area: AreaId): void;
+  /** No area: a new habit in no part yet. */
+  onAddHabit(area?: AreaId): void;
+  /** No habits at all yet. */
+  isEmpty: boolean;
   onSort(): void;
   onOpenDay(day: string): void;
   onOpenStats(): void;
@@ -160,6 +164,8 @@ export function CorePage(props: CorePageProps) {
     return () => removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useShortcuts({ n: () => props.onAddHabit(isOpen ? selected : undefined) });
+
   // Swiping sideways on a touch screen moves between parts too.
   const touch = useRef<{ x: number; y: number } | null>(null);
   function onTouchEnd(x: number, y: number) {
@@ -251,6 +257,14 @@ export function CorePage(props: CorePageProps) {
           />
         )}
 
+        {!isOpen && props.isEmpty && (
+          <div className="core-sort">
+            <span>Add a habit and its part starts to fill.</span>
+            <button type="button" className="button" onClick={() => props.onAddHabit()}>
+              Add your first habit
+            </button>
+          </div>
+        )}
         {!isOpen && progress.unsorted.length > 0 && (
           <div className="core-sort">
             <span>{plural(progress.unsorted.length, 'habit is', 'habits are')} not in a part yet.</span>

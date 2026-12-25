@@ -31,11 +31,12 @@ export function TopBar({ page, onNavigate, waiting, openPanel, onSearch, onToggl
       </button>
 
       <nav className="nav" aria-label="Main" style={{ '--on': PAGES.findIndex((p) => p.page === page) } as CSSProperties}>
-        {PAGES.map((item) => (
+        {PAGES.map((item, i) => (
           <button
             key={item.page}
             type="button"
             className="nav__item"
+            aria-keyshortcuts={String(i + 1)}
             aria-current={page === item.page ? 'page' : undefined}
             onClick={() => onNavigate(item.page)}
           >

@@ -5,9 +5,11 @@ import type { Habit } from '../../../core/types';
 import type { HabitsView } from '../../../shared/ipc';
 import type { HabitsData } from '../hooks/useHabits';
 import { useNow } from '../hooks/useNow';
+import { useShortcuts } from '../hooks/useShortcuts';
 import { errorMessage } from '../lib/format';
 import { buildTodayModel } from '../lib/todayModel';
 import { EmptyState } from './EmptyState';
+import { ErrorBanner } from './ErrorBanner';
 import { HabitDialog } from './HabitDialog';
 import { Hero } from './Hero';
 import { Icon } from './Icon';
@@ -92,6 +94,20 @@ export function HabitsPage({ data, summary, progress, weekStartsOn, view, onView
 
   const isEmpty = data.habits?.length === 0;
 
+  const move = (delta: number) => {
+    if (view === 'month') moveMonth(delta);
+    if (view === 'year') setShownYear((year) => year + delta);
+  };
+  const show = (next: HabitsView) => !isEmpty && onViewChange(next);
+  useShortcuts({
+    t: () => show('today'),
+    m: () => show('month'),
+    y: () => show('year'),
+    j: () => move(1),
+    k: () => move(-1),
+    n: () => setDialog('new'),
+  });
+
   return (
     <>
       <Hero
@@ -104,28 +120,29 @@ export function HabitsPage({ data, summary, progress, weekStartsOn, view, onView
       {!isEmpty && (
         <div className="page-bar">
           <Tabs idPrefix="habits" label="Habit views" tabs={VIEW_TABS} value={view} onChange={onViewChange} />
-          <button type="button" className="button button--primary" onClick={() => setDialog('new')}>
+          <button type="button" className="button button--primary" aria-keyshortcuts="N" onClick={() => setDialog('new')}>
             <Icon name="add" />
             New habit
           </button>
         </div>
       )}
 
-      {error && (
-        <div className="error-banner" role="alert">
-          <span>{error}</span>
-          <button type="button" className="button button--quiet" onClick={() => setError(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
       <div
         id={panelId('habits')}
         role="tabpanel"
         aria-labelledby={isEmpty ? undefined : tabId('habits', view)}
       >
-        {isEmpty && <EmptyState onNew={() => setDialog('new')} />}
+        {isEmpty && (
+          <EmptyState
+            title="No habits yet"
+            text="Add something small you want to do regularly, like reading, coding or a gym session."
+            action="Add your first habit"
+            icon="add"
+            onAction={() => setDialog('new')}
+          />
+        )}
 
         {!isEmpty && view === 'today' && todayModel && (
           <TodayView

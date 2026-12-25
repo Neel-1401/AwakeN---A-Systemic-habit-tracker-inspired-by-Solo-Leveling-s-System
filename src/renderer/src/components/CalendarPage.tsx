@@ -12,6 +12,7 @@ import { useSyncStatus } from '../hooks/useSyncStatus';
 import { errorMessage } from '../lib/format';
 import { CalendarMonth } from './CalendarMonth';
 import { EventDialog, RepeatScopeDialog } from './EventDialog';
+import { ErrorBanner } from './ErrorBanner';
 import { Hero } from './Hero';
 import { Icon } from './Icon';
 import { PeriodToolbar } from './PeriodToolbar';
@@ -190,13 +191,9 @@ export function CalendarPage({ request, status, weekStartsOn, eventsVersion, onO
         </div>
       </div>
 
-      {error && (
-        <div className="error-banner" role="alert">
-          <span>{error}</span>
-          <button type="button" className="button button--quiet" onClick={() => setError(null)}>
-            Dismiss
-          </button>
-        </div>
+      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {data.loadError && (
+        <ErrorBanner message={`Your calendar couldn’t be loaded. ${data.loadError}`} onRetry={data.reload} />
       )}
 
       <div id={panelId('calendar')} role="tabpanel" aria-labelledby={tabId('calendar', view)} className="fade-in">

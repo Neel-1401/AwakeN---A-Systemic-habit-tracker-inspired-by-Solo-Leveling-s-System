@@ -6,10 +6,11 @@ import { errorMessage } from '../lib/format';
 export function useGoogle() {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = window.api.events.onGoogleStatus(setStatus);
-    void window.api.google.getStatus().then(setStatus);
+    window.api.google.getStatus().then(setStatus, (error) => setLoadError(errorMessage(error)));
     return unsubscribe;
   }, []);
 
@@ -20,6 +21,7 @@ export function useGoogle() {
 
   return {
     status,
+    loadError,
     busy,
     // Resolves when the browser sign-in finishes; 'connecting' arrives as a push meanwhile.
     connect: () => void window.api.google.connect().then(setStatus, fail),

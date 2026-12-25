@@ -165,6 +165,29 @@
   font-size: var(--text-sm);
 }
 
+/* File paths have no spaces to break at. */
+.settings-path {
+  overflow-wrap: anywhere;
+}
+
+/* The list behind "?" */
+.shortcuts {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 6px 0 16px;
+  font-size: var(--text-sm);
+}
+
+.shortcuts dt {
+  display: flex;
+  gap: 4px;
+}
+
+.shortcuts dd {
+  margin: 0;
+}
+
 .calendar-empty {
   margin-bottom: var(--space-3);
   text-shadow: var(--glow);

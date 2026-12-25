@@ -9,13 +9,15 @@ export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>
   let Page: ComponentType<P> | null = null;
   return function LazyPage(props: P) {
     const [, setLoaded] = useState(Page !== null);
+    const [failed, setFailed] = useState<unknown>(null);
     useEffect(() => {
       if (Page) return;
-      void load().then((page) => {
+      load().then((page) => {
         Page = page;
         setLoaded(true);
-      });
+      }, setFailed);
     }, []);
+    if (failed) throw failed; // PageBoundary shows it
     return Page && <Page {...props} />;
   };
 }

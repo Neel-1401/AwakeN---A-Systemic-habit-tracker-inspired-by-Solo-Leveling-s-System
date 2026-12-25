@@ -14,7 +14,7 @@ export function RemindersPanel({ reminders, habits }: RemindersPanelProps) {
   return (
     <section className="card panel" aria-label="Reminders today">
       <h2>Reminders today</h2>
-      {reminders.length === 0 && <p className="note">No reminders set for today.</p>}
+      {reminders.length === 0 && <p className="note">No reminders for today. Give a habit a reminder time and it shows up here.</p>}
       {reminders.map((reminder) => {
         const habit = habits.get(reminder.habitId);
         if (!habit) return null;

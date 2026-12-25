@@ -5,6 +5,7 @@ import { parseDay, type WeekStartsOn } from '../../../core/dates';
 import { RANGE_DAYS, statsFor, type Progress, type Range, type TrackedHabit } from '../../../core/progress';
 import { WEEKDAY_NAMES } from '../lib/format';
 import { habitColor, plural } from '../lib/words';
+import { EmptyState } from './EmptyState';
 import { Icon, type IconName } from './Icon';
 import { BalanceRadar, Rings, ShareGauge, YearMap } from './StatsCharts';
 import { RangePicker } from './RangePicker';
@@ -19,6 +20,7 @@ interface StatsPageProps {
   today: string;
   weekStartsOn: WeekStartsOn;
   notify(message: string): void;
+  onAddHabit(): void;
 }
 
 const signed = (n: number, unit: string) => `${n > 0 ? '+' : ''}${n}${unit}`;
@@ -29,7 +31,25 @@ function Change({ by, unit }: { by: number | null; unit: string }) {
   return <span className={`change${by > 0 ? ' is-up' : by < 0 ? ' is-down' : ''}`}>{signed(by, unit)}</span>;
 }
 
-export function StatsPage({ items, progress, range, onRangeChange, summary, today, weekStartsOn, notify }: StatsPageProps) {
+export function StatsPage(props: StatsPageProps) {
+  if (props.items.length > 0) return <Charts {...props} />;
+  return (
+    <>
+      <header className="page-title">
+        <h1>Stats</h1>
+      </header>
+      <EmptyState
+        title="No stats yet"
+        text="Add a habit and tick it off. Your streaks and charts fill in from there."
+        action="Add a habit"
+        icon="add"
+        onAction={props.onAddHabit}
+      />
+    </>
+  );
+}
+
+function Charts({ items, progress, range, onRangeChange, summary, today, weekStartsOn, notify }: StatsPageProps) {
   const [ranking, setRanking] = useState<'habits' | 'weekdays'>('habits');
   const stats = useMemo(() => statsFor(items, range, today, weekStartsOn), [items, range, today, weekStartsOn]);
 
@@ -110,7 +130,7 @@ export function StatsPage({ items, progress, range, onRangeChange, summary, toda
         <div>
           <h1>Stats</h1>
           <p className="muted">
-            {items.length ? `${span} across ${plural(items.length, 'habit')}` : 'Add a habit and your charts fill in here.'}
+            {span} across {plural(items.length, 'habit')}
           </p>
         </div>
         <div className="page-title__tools">
