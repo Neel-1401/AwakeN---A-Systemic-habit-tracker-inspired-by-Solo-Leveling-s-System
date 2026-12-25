@@ -41,7 +41,7 @@ export function RemindersCard({ reminders, habits }: RemindersCardProps) {
             );
           })}
         </ul>
-        <p className="note">You get a desktop notification at each time while AwakeN is open.</p>
+        <p className="note">You get a desktop notification at each time while AwakeN is running, in the tray too.</p>
       </div>
     </section>
   );

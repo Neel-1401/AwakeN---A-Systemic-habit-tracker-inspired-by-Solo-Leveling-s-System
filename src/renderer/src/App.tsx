@@ -140,12 +140,17 @@ export default function App() {
 
   // When a reminder notification is clicked, main asks for the Today tab.
   // The effect returns the unsubscribe function, so React removes the listener on unmount.
+  // If the click also opened this window, the message came too early, so ready() says it instead.
   useEffect(
-    () =>
-      window.api.events.onShowToday(() => {
+    () => {
+      const showToday = () => {
         goTo('habits');
         update({ habitsView: 'today' }).catch((error) => notify(errorMessage(error)));
-      }),
+      };
+      const unsubscribe = window.api.events.onShowToday(showToday);
+      window.api.app.ready().then((asked) => asked && showToday(), () => {});
+      return unsubscribe;
+    },
     // Subscribe once. Both only use state setters and window.api, so the first copy is fine.
     [],
   );

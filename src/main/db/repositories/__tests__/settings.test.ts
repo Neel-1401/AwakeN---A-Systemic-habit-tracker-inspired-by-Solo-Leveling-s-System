@@ -18,6 +18,7 @@ describe('settings repository', () => {
       weekStartsOn: 1,
       habitsView: 'today',
       habitNotifications: true,
+      closeToTray: true,
       look: DEFAULT_LOOK,
     });
   });
@@ -27,11 +28,13 @@ describe('settings repository', () => {
     expect(updateAppSettings(db, { theme: 'dark' })).toMatchObject({ theme: 'dark', weekStartsOn: 1 });
     expect(updateAppSettings(db, { weekStartsOn: 0 })).toMatchObject({ theme: 'dark', weekStartsOn: 0 });
     expect(updateAppSettings(db, { habitsView: 'year' })).toMatchObject({ habitsView: 'year' });
+    expect(updateAppSettings(db, { closeToTray: false })).toMatchObject({ closeToTray: false });
     expect(updateAppSettings(db, { habitNotifications: false })).toEqual({
       theme: 'dark',
       weekStartsOn: 0,
       habitsView: 'year',
       habitNotifications: false,
+      closeToTray: false,
       look: DEFAULT_LOOK,
     });
     expect(getAppSettings(db)).toMatchObject({ habitNotifications: false });
@@ -50,12 +53,14 @@ describe('settings repository', () => {
     setSetting(db, 'weekStartsOn', '3');
     setSetting(db, 'habitsView', 'week');
     setSetting(db, 'habitNotifications', 'maybe');
+    setSetting(db, 'closeToTray', 'maybe');
     setSetting(db, 'look', '{"colors":'); // cut off
     expect(getAppSettings(db)).toEqual({
       theme: 'dark',
       weekStartsOn: 1,
       habitsView: 'today',
       habitNotifications: true,
+      closeToTray: true,
       look: DEFAULT_LOOK,
     });
   });

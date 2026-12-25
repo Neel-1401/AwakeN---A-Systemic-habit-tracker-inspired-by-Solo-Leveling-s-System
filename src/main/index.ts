@@ -4,20 +4,26 @@ import { app, BrowserWindow, dialog, nativeTheme, net, powerMonitor, safeStorage
 import { MainEvents } from '../shared/ipc';
 import { openDatabase } from './db';
 import { watchEventChanges } from './db/eventChanges';
-import { getAppSettings } from './db/repositories/settings';
+import { getAppSettings, getSetting, setSetting } from './db/repositories/settings';
 import { loadGoogleConfig } from './google/config';
 import { GoogleAuth } from './google/googleAuth';
 import { accountChangeFor, linkIfSafe } from './google/linkedAccount';
 import { SyncQueue } from './google/syncQueue';
 import { createTokenStore } from './google/tokenStore';
 import { registerIpcHandlers } from './ipc';
+import { getLaunchAtLogin, HIDDEN_ARG, setLaunchAtLogin } from './launchAtLogin';
 import { showNotification, startReminderScheduler } from './reminderScheduler';
+import { createTray } from './tray';
 
 // Windows groups and names notifications by this ID. Without it, toasts can be missing or show
 // "electron.app.Electron". Phase 8's installer must use the same ID (electron-builder appId).
 if (process.platform === 'win32') app.setAppUserModelId('com.neel.awaken');
 
 let mainWindow: BrowserWindow | null = null;
+/** The page in the window has loaded and is listening for messages. */
+let windowReady = false;
+/** A reminder was clicked before that, so the page is told once it's ready. */
+let showTodayWhenReady = false;
 
 function resolveMigrationsDir(): string {
   return app.isPackaged
@@ -41,8 +47,11 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  // The window is destroyed, not hidden, so its memory is freed while AwakeN is in the tray.
   mainWindow.on('closed', () => {
     mainWindow = null;
+    windowReady = false;
+    showTodayWhenReady = false;
   });
 
   if (process.env.ELECTRON_RENDERER_URL) {
@@ -51,6 +60,9 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
 }
+
+/** Set once you've been told that closing the window leaves AwakeN in the tray. */
+const TRAY_NOTICE_KEY = 'trayNoticeShown';
 
 /** Asks where to save a JSON file, then writes it. Returns the path, or null if cancelled. */
 async function saveJson(name: string, text: string): Promise<string | null> {
@@ -67,17 +79,23 @@ async function saveJson(name: string, text: string): Promise<string | null> {
   return filePath;
 }
 
-/** Brings the window to the front on the Today tab (used when a reminder is clicked). */
-function showToday(): void {
+/** Brings the window to the front, opening it again if it was closed. */
+function showWindow(): void {
   if (!mainWindow) createWindow();
   const window = mainWindow!;
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
-  window.webContents.send(MainEvents.showToday);
 }
 
-app.whenReady().then(() => {
+/** The same, on the Today tab (used when a reminder is clicked). */
+function showToday(): void {
+  showWindow();
+  if (windowReady) mainWindow!.webContents.send(MainEvents.showToday);
+  else showTodayWhenReady = true;
+}
+
+function start(): void {
   const dbPath = path.join(app.getPath('userData'), 'awaken.db');
   let db: ReturnType<typeof openDatabase>;
   try {
@@ -122,12 +140,35 @@ app.whenReady().then(() => {
     accountChange,
     isOnline: () => net.isOnline(),
     eventsVersion: watchEventChanges(db),
-    onStatus: (status) => mainWindow?.webContents.send(MainEvents.syncStatus, status),
+    onStatus: (status) => {
+      mainWindow?.webContents.send(MainEvents.syncStatus, status);
+      updateTray?.(status);
+    },
   });
   const queue = sync;
 
+  let updateTray: ReturnType<typeof createTray> | null = null;
+  try {
+    updateTray = createTray(queue.getStatus(), {
+      open: showWindow,
+      syncNow: () => void queue.syncNow(),
+      quit: () => app.quit(),
+    });
+  } catch (error) {
+    // Without an icon there's no way back to a closed window, so closing it quits (see below).
+    console.warn('The tray icon could not be shown:', error);
+  }
+
   const reminders = startReminderScheduler(db, showToday);
   registerIpcHandlers(db, google, queue, {
+    windowReady: () => {
+      windowReady = true;
+      const showToday = showTodayWhenReady;
+      showTodayWhenReady = false;
+      return showToday;
+    },
+    getLaunchAtLogin: () => getLaunchAtLogin(app),
+    setLaunchAtLogin: (on) => setLaunchAtLogin(app, on),
     databasePath: dbPath,
     showDatabase: () => shell.showItemInFolder(dbPath),
     saveFile: saveJson,
@@ -139,7 +180,8 @@ app.whenReady().then(() => {
       : () => showNotification('Test reminder', '6:00 PM · not done yet today', showToday),
   });
 
-  createWindow();
+  // Started by Windows at login: only the tray icon.
+  if (!process.argv.includes(HIDDEN_ARG) || !updateTray) createWindow();
   // Finds out early if Google has dropped the sign-in; Settings then shows "Reconnect".
   // Then fetches Google's changes and pushes anything still waiting from last time; after that it
   // pushes every 2 minutes and fetches every 10.
@@ -147,11 +189,27 @@ app.whenReady().then(() => {
   // Timers don't run while the computer sleeps, and the network is often back on waking.
   powerMonitor.on('resume', () => void queue.syncNow());
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  // Opening AwakeN again shows this one. Windows starting it at login doesn't need the window.
+  app.on('second-instance', (_event, argv) => {
+    if (!argv.includes(HIDDEN_ARG)) showWindow();
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  // Not sent when quitting, so Quit in the tray always gets through.
+  app.on('window-all-closed', () => {
+    if (!updateTray || !getAppSettings(db).closeToTray) {
+      app.quit();
+      return;
+    }
+    if (getSetting(db, TRAY_NOTICE_KEY)) return;
+    showNotification(
+      'AwakeN is still running',
+      'Reminders and sync keep working. Click the hexagon in the tray to open it, or right-click it to quit.',
+      showWindow,
+      () => setSetting(db, TRAY_NOTICE_KEY, '1'),
+    );
+  });
+}
+
+// One copy at a time: two would send every reminder twice and sync over each other.
+if (app.requestSingleInstanceLock()) void app.whenReady().then(start);
+else app.quit();

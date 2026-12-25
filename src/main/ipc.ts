@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { ipcMain, nativeTheme } from 'electron';
-import type { IpcChannel, IpcContract } from '../shared/ipc';
+import type { IpcChannel, IpcContract, LaunchAtLogin } from '../shared/ipc';
 import {
   countDaysToReset,
   createEvent,
@@ -53,6 +53,10 @@ function handle<C extends IpcChannel>(channel: C, handler: Handler<C>): void {
 }
 
 interface IpcOptions {
+  /** The window is listening. Returns whether a click on a reminder opened it. */
+  windowReady(): boolean;
+  getLaunchAtLogin(): LaunchAtLogin;
+  setLaunchAtLogin(on: boolean): LaunchAtLogin;
   databasePath: string;
   showDatabase(): void;
   /** Asks where to save the text and writes it there. Returns the path, or null if cancelled. */
@@ -133,6 +137,9 @@ export function registerIpcHandlers(
     sync.kick();
     return done;
   });
+  handle('app:ready', () => options.windowReady());
+  handle('app:getLaunchAtLogin', () => options.getLaunchAtLogin());
+  handle('app:setLaunchAtLogin', (on) => options.setLaunchAtLogin(parseBoolean(on)));
   handle('data:export', () => options.saveFile(exportFileName(), JSON.stringify(exportData(db), null, 2)));
   handle('data:databasePath', () => options.databasePath);
   handle('data:showDatabase', () => options.showDatabase());

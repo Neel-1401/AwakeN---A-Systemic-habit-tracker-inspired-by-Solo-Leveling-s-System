@@ -72,8 +72,16 @@ export interface AppSettings {
   habitsView: HabitsView;
   /** Show desktop notifications for habit reminders. */
   habitNotifications: boolean;
+  /** Closing the window keeps AwakeN running in the tray. Off: closing it quits. */
+  closeToTray: boolean;
   /** Colours, colour profiles and effects. Always sent and saved whole. */
   look: Look;
+}
+
+export interface LaunchAtLogin {
+  /** Only the installed app can start at login, never a development version. */
+  available: boolean;
+  on: boolean;
 }
 
 /**
@@ -197,6 +205,10 @@ export interface IpcContract {
   'reminders:test': { args: []; result: void };
   /** Development builds only: fills an empty database with sample habits and events. */
   'dev:seedSample': { args: []; result: { habits: number; events: number } };
+  /** The window is listening. True if it was opened by clicking a reminder: show the Today tab. */
+  'app:ready': { args: []; result: boolean };
+  'app:getLaunchAtLogin': { args: []; result: LaunchAtLogin };
+  'app:setLaunchAtLogin': { args: [on: boolean]; result: LaunchAtLogin };
   /** Asks where to save, then writes everything as JSON. Returns the path, or null if cancelled. */
   'data:export': { args: []; result: string | null };
   'data:databasePath': { args: []; result: string };
@@ -278,6 +290,11 @@ export interface AwakenApi {
   dev: {
     /** Development builds only. Refuses unless there are no habits and no events. */
     seedSample(): Promise<{ habits: number; events: number }>;
+  };
+  app: {
+    ready(): Promise<boolean>;
+    getLaunchAtLogin(): Promise<LaunchAtLogin>;
+    setLaunchAtLogin(on: boolean): Promise<LaunchAtLogin>;
   };
   data: {
     export(): Promise<string | null>;

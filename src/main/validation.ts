@@ -194,6 +194,10 @@ export function parseSettingsChanges(value: unknown): Partial<AppSettings> {
     }
     changes.habitNotifications = value.habitNotifications;
   }
+  if (value.closeToTray !== undefined) {
+    if (typeof value.closeToTray !== 'boolean') throw new ValidationError('Close to tray must be on or off');
+    changes.closeToTray = value.closeToTray;
+  }
   if (value.look !== undefined) {
     const look = parseLook(value.look);
     if (!look) throw new ValidationError('Those colours could not be saved');

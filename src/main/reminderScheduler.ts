@@ -10,13 +10,14 @@ import { startReminderTimer, type ReminderTimer } from './reminderTimer';
  */
 const live = new Set<Notification>();
 
-export function showNotification(title: string, body: string, onClick: () => void): void {
+export function showNotification(title: string, body: string, onClick: () => void, onShown?: () => void): void {
   const notification = new Notification({ title, body, silent: true });
   live.add(notification);
   notification.on('click', () => {
     live.delete(notification);
     onClick();
   });
+  if (onShown) notification.on('show', onShown);
   notification.on('failed', (_event, error) => {
     live.delete(notification);
     console.warn(`Notification failed: ${error}`);

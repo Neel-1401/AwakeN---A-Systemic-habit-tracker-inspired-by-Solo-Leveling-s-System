@@ -50,6 +50,11 @@ const api: AwakenApi = {
   dev: {
     seedSample: () => invoke('dev:seedSample'),
   },
+  app: {
+    ready: () => invoke('app:ready'),
+    getLaunchAtLogin: () => invoke('app:getLaunchAtLogin'),
+    setLaunchAtLogin: (on) => invoke('app:setLaunchAtLogin', on),
+  },
   data: {
     export: () => invoke('data:export'),
     databasePath: () => invoke('data:databasePath'),
