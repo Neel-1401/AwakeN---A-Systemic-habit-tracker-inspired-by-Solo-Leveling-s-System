@@ -30,3 +30,28 @@
 .google-section code {
   font-size: var(--text-xs);
 }
+
+.sync-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+}
+
+.sync-details dt {
+  color: var(--muted);
+}
+
+.sync-details dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.sync-details__error {
+  color: var(--danger);
+}

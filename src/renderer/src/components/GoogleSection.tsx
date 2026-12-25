@@ -1,6 +1,9 @@
+import { parseISO } from 'date-fns';
 import { useState } from 'react';
-import type { GoogleStatus, GoogleTestResult } from '../../../shared/ipc';
+import type { GoogleStatus, GoogleTestResult, SyncStatus } from '../../../shared/ipc';
 import { errorMessage } from '../lib/format';
+import { describeSync, syncedAgo } from '../lib/syncText';
+import { SyncNowButton } from './SyncStatus';
 import './GoogleSection.css';
 
 interface GoogleSectionProps {
@@ -15,6 +18,11 @@ interface GoogleSectionProps {
   /** Events only in AwakeN, and the button that uploads them (shown while connected). */
   localOnly?: number;
   onUpload?: () => void;
+  /** How syncing is going, shown while an account is linked. */
+  sync?: SyncStatus | null;
+  now?: Date;
+  /** Opens the list of failed events and conflicts. */
+  onShowIssues?: () => void;
 }
 
 /** Settings → Google Calendar. Only shows what main reports; no tokens ever reach here. */
@@ -27,11 +35,17 @@ export function GoogleSection({
   onTest,
   localOnly = 0,
   onUpload,
+  sync,
+  now = new Date(),
+  onShowIssues,
 }: GoogleSectionProps) {
   return (
     <fieldset className="settings-field google-section">
       <legend className="segmented__legend">Google Calendar</legend>
       <GoogleState status={status} busy={busy} onConnect={onConnect} onCancel={onCancel} onDisconnect={onDisconnect} />
+      {(status.state === 'connected' || status.state === 'needs-reconnect') && sync && (
+        <SyncDetails sync={sync} now={now} onShowIssues={onShowIssues} />
+      )}
       {status.state === 'connected' && localOnly > 0 && onUpload && (
         <p className="settings-test">
           <button type="button" className="button" onClick={onUpload}>
@@ -49,6 +63,48 @@ export function GoogleSection({
         </p>
       )}
     </fieldset>
+  );
+}
+
+function SyncDetails({ sync, now, onShowIssues }: { sync: SyncStatus; now: Date; onShowIssues?: () => void }) {
+  const ago = (at: string | null) => (at ? syncedAgo(parseISO(at), now) : 'Not yet');
+  const issues = [
+    sync.failed > 0 && `${sync.failed} failed`,
+    sync.conflicts > 0 && `${sync.conflicts} ${sync.conflicts === 1 ? 'conflict' : 'conflicts'}`,
+  ].filter(Boolean);
+  return (
+    <>
+      <dl className="sync-details">
+        <dt>Status</dt>
+        <dd role="status">{sync.syncing ? 'Syncing…' : describeSync(sync, now)?.text}</dd>
+        <dt>Last sent to Google</dt>
+        <dd>{ago(sync.lastSyncedAt)}</dd>
+        <dt>Last checked for changes</dt>
+        <dd>{ago(sync.lastPulledAt)}</dd>
+        <dt>Waiting to be sent</dt>
+        <dd>{sync.pending === 0 ? 'Nothing' : sync.pending === 1 ? '1 change' : `${sync.pending} changes`}</dd>
+        <dt>Needs a look</dt>
+        <dd>
+          {issues.length === 0 ? 'Nothing' : issues.join(', ')}
+          {issues.length > 0 && onShowIssues && (
+            <button type="button" className="button button--quiet" aria-haspopup="dialog" onClick={onShowIssues}>
+              Show
+            </button>
+          )}
+        </dd>
+      </dl>
+      {sync.pullError && <p className="settings-hint sync-details__error">{sync.pullError}</p>}
+      {sync.connection === 'on' && (
+        <>
+          <p className="muted settings-hint">
+            Changes go to Google right away. AwakeN checks Google for changes every 10 minutes while it’s open.
+          </p>
+          <div className="google-section__actions">
+            <SyncNowButton status={sync} />
+          </div>
+        </>
+      )}
+    </>
   );
 }
 
@@ -99,8 +155,8 @@ function GoogleState({ status, busy, onConnect, onCancel, onDisconnect }: StateP
             Connected as <strong>{status.email}</strong>
           </p>
           <p className="muted settings-hint">
-            New and changed events go to your primary calendar, with their reminders, so Google can notify your
-            phone. Changes made in Google don’t come back to AwakeN yet.
+            Events and tasks sync both ways with your primary calendar, with their reminders, so Google can notify
+            your phone. A ticked task has a ✓ in front of its title there.
           </p>
           <div className="google-section__actions">
             <button type="button" className="button" disabled={busy} onClick={onDisconnect}>

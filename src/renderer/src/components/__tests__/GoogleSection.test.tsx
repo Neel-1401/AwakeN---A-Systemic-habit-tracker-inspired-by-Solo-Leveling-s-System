@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { GoogleStatus } from '../../../../shared/ipc';
+import type { GoogleStatus, SyncStatus } from '../../../../shared/ipc';
 import { GoogleSection } from '../GoogleSection';
 
 const noop = () => {};
@@ -66,5 +66,52 @@ describe('GoogleSection (Settings → Google Calendar)', () => {
     );
     expect(buttons(html)).toEqual(['Disconnect', 'Upload to Google']);
     expect(html).toContain('3 events are only in AwakeN.');
+  });
+
+  it('sync details: times, what is waiting, what needs a look, and Sync now', () => {
+    const now = new Date(2026, 11, 25, 17, 30);
+    const minutesAgo = (n: number) => new Date(now.getTime() - n * 60_000).toISOString();
+    const sync: SyncStatus = {
+      connection: 'on',
+      pending: 2,
+      failed: 1,
+      conflicts: 0,
+      lastSyncedAt: minutesAgo(2),
+      lastPulledAt: minutesAgo(90),
+      pullError: null,
+      syncing: false,
+      accountChange: null,
+      offline: false,
+      uploadOffer: null,
+      localOnly: 0,
+    };
+    const show = (status: GoogleStatus, details: SyncStatus) =>
+      renderToStaticMarkup(
+        <GoogleSection
+          status={status}
+          onConnect={noop}
+          onCancel={noop}
+          onDisconnect={noop}
+          sync={details}
+          now={now}
+          onShowIssues={noop}
+        />,
+      );
+    const connected: GoogleStatus = { state: 'connected', email: 'me@example.com' };
+    const html = show(connected, sync);
+    expect(html).toContain('<dd>2 min ago</dd>');
+    expect(html).toContain('<dd>at 4:00 PM</dd>');
+    expect(html).toContain('<dd>2 changes</dd>');
+    expect(html).toContain('1 failed');
+    expect(buttons(html)).toEqual(['Disconnect', 'Show', 'Sync now']);
+
+    const fine = show(connected, { ...sync, pending: 0, failed: 0, lastPulledAt: null });
+    expect(buttons(fine)).toEqual(['Disconnect', 'Sync now']);
+    expect(fine).toContain('Not yet');
+    expect(show({ state: 'not-connected' }, sync)).not.toContain('Last sent');
+    // Paused: still shows what's waiting, but there's nothing to sync with.
+    const paused = show({ state: 'needs-reconnect', email: 'me@example.com' }, { ...sync, connection: 'needs-reconnect' });
+    expect(paused).toContain('<dd>2 changes</dd>');
+    expect(buttons(paused)).not.toContain('Sync now');
   });
 });

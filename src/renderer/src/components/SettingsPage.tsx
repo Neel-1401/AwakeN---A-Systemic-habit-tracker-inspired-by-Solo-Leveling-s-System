@@ -3,12 +3,14 @@ import type { WeekStartsOn } from '../../../core/dates';
 import type { Look } from '../../../core/theme';
 import type { AppSettings, ThemeSetting } from '../../../shared/ipc';
 import { useGoogle } from '../hooks/useGoogle';
+import { useNow } from '../hooks/useNow';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 import { errorMessage } from '../lib/format';
 import { ColourProfiles } from './ColourTools';
 import { GoogleSection } from './GoogleSection';
 import { Icon } from './Icon';
 import { SegmentedControl } from './SegmentedControl';
+import { FailedSyncDialog } from './SyncStatus';
 
 interface SettingsPageProps {
   settings: AppSettings;
@@ -132,18 +134,26 @@ export function SettingsPage({ settings, onChange, onEditColours, notify }: Sett
 function GoogleSettings() {
   const google = useGoogle();
   const sync = useSyncStatus();
+  const now = useNow();
+  const [showIssues, setShowIssues] = useState(false);
   if (!google.status) return null;
   return (
-    <GoogleSection
-      status={google.status}
-      busy={google.busy}
-      onConnect={google.connect}
-      onCancel={google.cancel}
-      onDisconnect={google.disconnect}
-      onTest={import.meta.env.DEV ? () => window.api.google.testConnection() : undefined}
-      localOnly={sync?.localOnly ?? 0}
-      onUpload={() => void window.api.sync.uploadLocal().catch(() => {})}
-    />
+    <>
+      <GoogleSection
+        status={google.status}
+        busy={google.busy}
+        onConnect={google.connect}
+        onCancel={google.cancel}
+        onDisconnect={google.disconnect}
+        onTest={import.meta.env.DEV ? () => window.api.google.testConnection() : undefined}
+        localOnly={sync?.localOnly ?? 0}
+        onUpload={() => void window.api.sync.uploadLocal().catch(() => {})}
+        sync={sync}
+        now={now}
+        onShowIssues={() => setShowIssues(true)}
+      />
+      {showIssues && sync && <FailedSyncDialog status={sync} onClose={() => setShowIssues(false)} />}
+    </>
   );
 }
 
