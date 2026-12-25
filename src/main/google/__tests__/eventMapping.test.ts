@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   fromGoogle,
   googleIdFor,
+  instanceIdFor,
   isImportable,
   localIdFor,
+  originalStartOf,
+  toGoogleDayPatch,
   toGoogleInsert,
   toGooglePatch,
   toReminders,
@@ -182,13 +185,14 @@ describe('Google → AwakeN mapping (round trips with the push mapping)', () => 
     expect(isImportable(asGoogleWould(lecture, { eventType: 'workingLocation' }))).toBe(false);
   });
 
-  it('one changed occurrence of a repeating event (an exception) is not imported yet', () => {
-    const exception = asGoogleWould(lecture, {
-      id: 'abc_20261124T033000Z',
-      recurringEventId: 'abc',
-      originalStartTime: { dateTime: '2026-11-24T03:30:00Z' },
-    });
-    expect(isImportable(exception)).toBe(false);
+  it('one day of a series: Google’s ID for it, its original start, and a patch without a repeat', () => {
+    expect(instanceIdFor('abc', '2026-11-24T03:30:00.000Z')).toBe('abc_20261124T033000Z');
+    expect(instanceIdFor('abc', '2026-11-24')).toBe('abc_20261124');
+    const day = (originalStartTime: GoogleEventResource['originalStartTime']) => originalStartOf({ id: 'x', originalStartTime });
+    expect(day({ dateTime: '2026-11-24T09:00:00+05:30' })).toBe('2026-11-24T03:30:00.000Z');
+    expect(day({ date: '2026-11-24' })).toBe('2026-11-24');
+    expect(day(undefined)).toBeNull();
+    expect(toGoogleDayPatch(lecture)).not.toHaveProperty('recurrence');
   });
 
   it('no title from Google: "(No title)"; no usable time: not imported', () => {

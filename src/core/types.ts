@@ -49,6 +49,12 @@ export interface CalendarEvent {
   syncError?: string | null;
   /** Only the organizer can change it (an invitation from Google). Never pushed. */
   readOnly?: boolean;
+  /** Set on a one-day change: the repeating event it belongs to. */
+  seriesId?: string | null;
+  /** One-day change: when that day was meant to start (UTC ISO, or a day key if the series is all-day). */
+  originalStart?: string | null;
+  /** One-day change: that day is deleted. */
+  skipped?: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

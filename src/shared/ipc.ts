@@ -55,6 +55,10 @@ export interface EventOccurrenceDto {
   endAt: string;
   /** Tasks: whether this occurrence is done. Always false for events. */
   done: boolean;
+  /** Repeating items: the whole series (the same as event, unless this day was changed). null: one-off. */
+  series: CalendarEvent | null;
+  /** Repeating items: when this day was meant to start. Pass it with series.id to change only this day. */
+  originalStart: string | null;
 }
 
 export type ThemeSetting = 'system' | 'light' | 'dark';
@@ -172,8 +176,17 @@ export interface IpcContract {
   /** Occurrences overlapping fromDayKey..toDayKey (inclusive, local days), repeats expanded. */
   'events:listInRange': { args: [fromDayKey: string, toDayKey: string]; result: EventOccurrenceDto[] };
   'events:create': { args: [input: EventInput]; result: CalendarEvent };
-  /** Repeating events: changes the whole series. */
-  'events:update': { args: [id: string, input: EventInput]; result: CalendarEvent };
+  /**
+   * Repeating events: changes the whole series. Refused if events:countDaysToReset isn't 0, unless
+   * mayResetDays is true (you were asked).
+   */
+  'events:update': { args: [id: string, input: EventInput, mayResetDays?: boolean]; result: CalendarEvent };
+  /** How many changed or deleted days saving this over the whole series would reset. */
+  'events:countDaysToReset': { args: [id: string, input: EventInput]; result: number };
+  /** Changes one day of a repeating event. originalStart: when that day was meant to start. */
+  'events:updateDay': { args: [seriesId: string, originalStart: string, input: EventInput]; result: CalendarEvent };
+  /** Deletes one day of a repeating event. */
+  'events:deleteDay': { args: [seriesId: string, originalStart: string]; result: void };
   /** Soft delete. Repeating events: deletes the whole series. */
   'events:delete': { args: [id: string]; result: void };
   /** Tasks only. Repeating tasks need the occurrence day. Returns whether it's done afterwards. */
@@ -244,7 +257,10 @@ export interface AwakenApi {
   calendar: {
     listInRange(fromDayKey: string, toDayKey: string): Promise<EventOccurrenceDto[]>;
     create(input: EventInput): Promise<CalendarEvent>;
-    update(id: string, input: EventInput): Promise<CalendarEvent>;
+    update(id: string, input: EventInput, mayResetDays?: boolean): Promise<CalendarEvent>;
+    countDaysToReset(id: string, input: EventInput): Promise<number>;
+    updateDay(seriesId: string, originalStart: string, input: EventInput): Promise<CalendarEvent>;
+    deleteDay(seriesId: string, originalStart: string): Promise<void>;
     delete(id: string): Promise<void>;
     toggleTaskDone(id: string, occurrenceDay?: string): Promise<boolean>;
   };

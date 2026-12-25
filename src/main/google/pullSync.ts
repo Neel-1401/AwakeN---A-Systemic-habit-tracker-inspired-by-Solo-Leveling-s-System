@@ -55,6 +55,8 @@ const isOk = (status: number) => status >= 200 && status < 300;
 /**
  * Fetches what changed in the primary calendar since the stored sync token (or everything from
  * FULL_SYNC_DAYS ago, without one) and applies each event with applyRemote, page by page.
+ * One-day changes are kept back until every page is in, because Google may list them before the
+ * series they belong to.
  * The new sync token is stored only after the last page, so a pull that stops halfway starts
  * again from the old token next time (applying an event twice changes nothing).
  * 410 Gone: the token expired, so the token is dropped and a full sync starts. Local events are
@@ -69,6 +71,11 @@ export async function pullChanges(
   let syncToken = getSyncToken(db);
   let pageToken: string | undefined;
   let restarted = false;
+  let days: GoogleEventResource[] = [];
+  const apply = (item: GoogleEventResource) => {
+    const result = applyRemote(db, item, now);
+    counts[result] = (counts[result] ?? 0) + 1;
+  };
   const timeMin = subDays(now, FULL_SYNC_DAYS).toISOString();
 
   for (;;) {
@@ -80,6 +87,7 @@ export async function pullChanges(
       syncToken = null;
       pageToken = undefined;
       restarted = true;
+      days = [];
       continue;
     }
     if (!isOk(reply.status)) {
@@ -92,13 +100,14 @@ export async function pullChanges(
 
     const page = (reply.data ?? {}) as EventsPage;
     for (const item of page.items ?? []) {
-      const result = applyRemote(db, item, now);
-      counts[result] = (counts[result] ?? 0) + 1;
+      if (item.recurringEventId) days.push(item);
+      else apply(item);
     }
     if (page.nextPageToken) {
       pageToken = page.nextPageToken;
       continue;
     }
+    days.forEach(apply);
     if (page.nextSyncToken) setSyncToken(db, page.nextSyncToken, now);
     setLastPullAt(db, now);
     return { kind: 'done', counts };

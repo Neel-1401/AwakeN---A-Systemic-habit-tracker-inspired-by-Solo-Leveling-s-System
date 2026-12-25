@@ -33,7 +33,10 @@ const api: AwakenApi = {
   calendar: {
     listInRange: (fromDayKey, toDayKey) => invoke('events:listInRange', fromDayKey, toDayKey),
     create: (input) => invoke('events:create', input),
-    update: (id, input) => invoke('events:update', id, input),
+    update: (id, input, mayResetDays = false) => invoke('events:update', id, input, mayResetDays),
+    countDaysToReset: (id, input) => invoke('events:countDaysToReset', id, input),
+    updateDay: (seriesId, originalStart, input) => invoke('events:updateDay', seriesId, originalStart, input),
+    deleteDay: (seriesId, originalStart) => invoke('events:deleteDay', seriesId, originalStart),
     delete: (id) => invoke('events:delete', id),
     // Spread so an omitted day isn't sent as an explicit undefined argument.
     toggleTaskDone: (id, occurrenceDay) =>

@@ -98,6 +98,11 @@ function parseDateTime(value: unknown, label: string): string {
   return new Date(value).toISOString();
 }
 
+/** When a day of a repeating event was meant to start: a UTC time, or a day key (all-day series). */
+export function parseOriginalStart(value: unknown): string {
+  return typeof value === 'string' && value.includes('T') ? parseDateTime(value, 'Original start') : parseDayKey(value);
+}
+
 /** null stays null: the event keeps Google's default reminders. Missing means none. */
 function parseReminderMinutes(value: unknown): number[] | null {
   if (value === null) return null;

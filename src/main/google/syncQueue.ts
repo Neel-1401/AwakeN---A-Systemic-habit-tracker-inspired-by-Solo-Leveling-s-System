@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { seriesDaySpan } from '../../core/calendar';
 import type { SyncStatus } from '../../shared/ipc';
 import {
   adoptGoogleEvent,
@@ -11,14 +12,16 @@ import {
   markFailed,
   markLocalOnly,
   markPushed,
+  markSettled,
   queueLocalOnly,
+  requeueOwnDays,
   retryFailed,
   setLastSyncAt,
   setLinkedEmail,
   unlinkAll,
   type PushItem,
 } from '../db/repositories/eventSync';
-import { applyRemote } from './applyRemote';
+import { applyRemote, DAY_NO_LONGER_REPEATS } from './applyRemote';
 import {
   EVENTS_URL,
   eventUrl,
@@ -28,7 +31,18 @@ import {
   type CalendarRequest,
   type CalendarTransport,
 } from './calendarApi';
-import { GOOGLE_TIME_ZONE, googleIdFor, toGoogleInsert, toGooglePatch, type GoogleEventResource } from './eventMapping';
+import {
+  contentOf,
+  contentOfEvent,
+  DELETED_CONTENT,
+  GOOGLE_TIME_ZONE,
+  googleIdFor,
+  instanceIdFor,
+  toGoogleDayPatch,
+  toGoogleInsert,
+  toGooglePatch,
+  type GoogleEventResource,
+} from './eventMapping';
 import { pullChanges } from './pullSync';
 
 /** A pass runs this often even when nothing happened, to pick up anything that's waiting. */
@@ -50,8 +64,11 @@ export const CHANGED_IN_GOOGLE =
 export const MISSING_IN_GOOGLE = 'Not found in Google Calendar. It may have been deleted there.';
 const DELETED_IN_GOOGLE = 'Deleted in Google Calendar, so AwakeN didn’t put it back.';
 
-/** How one event's push went. 'later': Google had a temporary problem with it. */
-type Outcome = 'done' | 'later' | 'offline' | 'signed-out';
+/**
+ * How one event's push went. 'later': Google had a temporary problem with it. 'waiting': a
+ * one-day change whose series has to reach Google first.
+ */
+type Outcome = 'done' | 'later' | 'waiting' | 'offline' | 'signed-out';
 
 export interface Timers {
   set(callback: () => void, ms: number): unknown;
@@ -316,6 +333,7 @@ export class SyncQueue {
         return;
       }
       if (outcome === 'signed-out') return;
+      if (outcome === 'waiting') continue;
       if (outcome === 'later') {
         deferred = true;
         const failures = (wait?.failures ?? 0) + 1;
@@ -354,6 +372,7 @@ export class SyncQueue {
 
   /** afterConflict: the second try, after a 412 was resolved in our favour. */
   private pushOne(item: PushItem, afterConflict = false): Promise<Outcome> {
+    if (item.event.seriesId) return this.pushDay(item);
     if (item.event.deletedAt) return this.pushDelete(item, afterConflict);
     if (!item.event.googleEventId) return this.pushInsert(item);
     return this.pushPatch(item, afterConflict);
@@ -395,7 +414,12 @@ export class SyncQueue {
       headers: ifMatch(event.googleEtag),
     });
     if (reply.kind !== 'response') return reply.kind;
-    if (isOk(reply.status)) return this.saved(item, reply.data);
+    if (isOk(reply.status)) {
+      const outcome = this.saved(item, reply.data);
+      // Another pass sends the days Google just overwrote.
+      if (requeueOwnDays(this.db, event.id) > 0) this.runAgain = true;
+      return outcome;
+    }
     if (reply.status === 412) {
       return afterConflict ? this.markFailed(item, CHANGED_IN_GOOGLE) : this.resolveConflict(item, event.googleEventId!);
     }
@@ -421,9 +445,78 @@ export class SyncQueue {
     return this.failed(item, reply);
   }
 
+  /**
+   * A changed or deleted day of a series, or one whose change was undone (back to the series).
+   * It's read first: its etag changes whenever the series does, so only its content shows whether
+   * somebody changed it in Google. And a day the series no longer has must not be patched, since
+   * that could bring it back as an event of its own.
+   */
+  private async pushDay(item: PushItem): Promise<Outcome> {
+    const { event } = item;
+    const series = getPushItem(this.db, event.seriesId!)?.event;
+    if (!series || series.syncState === 'pending' || series.syncState === 'error') return 'waiting';
+    if (series.deletedAt) return this.settled(item);
+    if (!series.googleEventId) return 'waiting';
+
+    const originalStart = event.originalStart!;
+    const planned = { ...series, ...seriesDaySpan(series, originalStart), recurrenceRule: null };
+    const undone = Boolean(event.deletedAt);
+    const googleEventId = event.googleEventId ?? instanceIdFor(series.googleEventId, originalStart);
+    const url = eventUrl(googleEventId);
+
+    const reply = await this.request({ method: 'GET', url });
+    if (reply.kind !== 'response') return reply.kind;
+    const missing = reply.status === 404 || reply.status === 410;
+    if (!missing && !isOk(reply.status)) return this.failed(item, reply);
+    const resource = reply.data as GoogleEventResource;
+    if (missing || (resource.status === 'cancelled' && !resource.recurringEventId)) {
+      return undone || event.skipped ? this.settled(item) : this.markFailed(item, DAY_NO_LONGER_REPEATS);
+    }
+
+    const content = contentOf(resource);
+    if (item.syncedCopy !== '*' && content !== (item.syncedCopy ?? contentOfEvent(planned))) {
+      const result = applyRemote(this.db, resource, this.now());
+      if (result !== 'local-won' && result !== 'still-ours') return 'done';
+    }
+
+    if (undone && content === contentOfEvent(planned)) return this.settled(item);
+    if (event.skipped && !undone) {
+      const gone = { googleEventId, googleEtag: resource.etag ?? null, syncedCopy: DELETED_CONTENT };
+      if (content !== DELETED_CONTENT) {
+        const removal = await this.request({ method: 'DELETE', url, headers: ifMatch(resource.etag) });
+        if (removal.kind !== 'response') return removal.kind;
+        if (removal.status === 412) return 'later';
+        if (!isOk(removal.status) && removal.status !== 404 && removal.status !== 410) return this.failed(item, removal);
+      }
+      markPushed(this.db, event.id, item.changeSeq, gone);
+      return 'done';
+    }
+
+    const patch = await this.request({
+      method: 'PATCH',
+      url,
+      data: toGoogleDayPatch(undone ? planned : event, this.timeZone),
+      headers: ifMatch(resource.etag),
+    });
+    if (patch.kind !== 'response') return patch.kind;
+    if (isOk(patch.status)) return this.saved(item, patch.data);
+    // It changed in the moment since it was read: read it again shortly.
+    if (patch.status === 412) return 'later';
+    return this.failed(item, patch);
+  }
+
+  private settled(item: PushItem): Outcome {
+    markSettled(this.db, item.event.id, item.changeSeq);
+    return 'done';
+  }
+
   private deleted(item: PushItem, googleEventId: string): Outcome {
     if (item.event.googleEventId) {
-      markPushed(this.db, item.event.id, item.changeSeq, { googleEventId, googleEtag: item.event.googleEtag ?? '' });
+      markPushed(this.db, item.event.id, item.changeSeq, {
+        googleEventId,
+        googleEtag: item.event.googleEtag ?? '',
+        syncedCopy: DELETED_CONTENT,
+      });
     } else {
       markLocalOnly(this.db, item.event.id, item.changeSeq);
     }
@@ -444,7 +537,9 @@ export class SyncQueue {
     if (!isOk(reply.status)) return this.failed(item, reply);
 
     const result = applyRemote(this.db, reply.data as GoogleEventResource, this.now());
-    if (result === 'local-won') {
+    // Google's version of a series won: fetch what it did to the series' days.
+    if (result === 'google-won' && item.event.recurrenceRule) this.pullRequested = this.runAgain = true;
+    if (result === 'local-won' || result === 'still-ours') {
       const again = getPushItem(this.db, item.event.id);
       return again?.event.syncState === 'pending' ? this.pushOne(again, true) : 'done';
     }
@@ -460,7 +555,11 @@ export class SyncQueue {
     if (!googleEventId || !resource?.etag) {
       return this.markFailed(item, 'Google’s reply was missing the event’s ID or version.');
     }
-    markPushed(this.db, item.event.id, item.changeSeq, { googleEventId, googleEtag: resource.etag });
+    markPushed(this.db, item.event.id, item.changeSeq, {
+      googleEventId,
+      googleEtag: resource.etag,
+      syncedCopy: contentOf({ ...resource, id: googleEventId }),
+    });
     return 'done';
   }
 

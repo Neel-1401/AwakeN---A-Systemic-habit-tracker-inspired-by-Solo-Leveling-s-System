@@ -2,10 +2,13 @@ import type Database from 'better-sqlite3';
 import { ipcMain, nativeTheme } from 'electron';
 import type { IpcChannel, IpcContract } from '../shared/ipc';
 import {
+  countDaysToReset,
   createEvent,
+  deleteDay,
   deleteEvent,
   listEventsInRange,
   toggleTaskDone,
+  updateDay,
   updateEvent,
 } from './db/repositories/events';
 import { getLogs, toggleLog } from './db/repositories/habitLogs';
@@ -31,6 +34,7 @@ import {
   parseEventRange,
   parseHabitInput,
   parseId,
+  parseOriginalStart,
   parseSettingsChanges,
 } from './validation';
 
@@ -84,10 +88,22 @@ export function registerIpcHandlers(
     sync.kick();
     return event;
   });
-  handle('events:update', (id, input) => {
-    const event = updateEvent(db, parseId(id), parseEventInput(input), new Date(), google.hasAccount());
+  handle('events:update', (id, input, mayResetDays) => {
+    const mayReset = mayResetDays === undefined ? false : parseBoolean(mayResetDays);
+    const event = updateEvent(db, parseId(id), parseEventInput(input), new Date(), google.hasAccount(), mayReset);
     sync.kick();
     return event;
+  });
+  handle('events:countDaysToReset', (id, input) => countDaysToReset(db, parseId(id), parseEventInput(input)));
+  handle('events:updateDay', (seriesId, originalStart, input) => {
+    const start = parseOriginalStart(originalStart);
+    const event = updateDay(db, parseId(seriesId), start, parseEventInput(input), new Date(), google.hasAccount());
+    sync.kick();
+    return event;
+  });
+  handle('events:deleteDay', (seriesId, originalStart) => {
+    deleteDay(db, parseId(seriesId), parseOriginalStart(originalStart), new Date(), google.hasAccount());
+    sync.kick();
   });
   handle('events:delete', (id) => {
     deleteEvent(db, parseId(id), new Date(), google.hasAccount());

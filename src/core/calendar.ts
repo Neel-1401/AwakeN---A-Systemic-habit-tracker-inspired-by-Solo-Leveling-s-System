@@ -1,4 +1,4 @@
-import { addDays, differenceInMinutes, endOfMonth, parseISO, startOfWeek } from 'date-fns';
+import { addDays, differenceInCalendarDays, differenceInMinutes, endOfMonth, parseISO, startOfWeek } from 'date-fns';
 import { parseDay, toDay, type WeekStartsOn } from './dates';
 import { expandEvent, type RecurringEvent } from './recurrence';
 
@@ -49,6 +49,21 @@ export function occurrencesInRange<T extends CalendarItem>(
 /** True when an occurrence of the event starts on `day`. Used to check task-completion days. */
 export function occursOn(event: CalendarItem, day: string): boolean {
   return occurrencesInRange(event, day, day).some((occurrence) => occurrence.day === day);
+}
+
+/** The local day a stored start (UTC ISO or day key) falls on. */
+export const dayOf = (startAt: string): string => toDay(parseISO(startAt));
+
+/** Start and end, as stored, of the series' day that was meant to start at originalStart. */
+export function seriesDaySpan(series: CalendarItem, originalStart: string): { startAt: string; endAt: string } {
+  if (series.allDay) {
+    const days = differenceInCalendarDays(parseISO(series.endAt), parseISO(series.startAt));
+    const start = parseDay(dayOf(originalStart));
+    return { startAt: toDay(start), endAt: toDay(addDays(start, days)) };
+  }
+  const start = parseISO(originalStart);
+  const length = parseISO(series.endAt).getTime() - parseISO(series.startAt).getTime();
+  return { startAt: start.toISOString(), endAt: new Date(start.getTime() + length).toISOString() };
 }
 
 export interface LayoutInput {

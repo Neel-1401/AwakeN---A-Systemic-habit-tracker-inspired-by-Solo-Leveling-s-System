@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, nativeTheme, net, powerMonitor, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, net, powerMonitor, safeStorage, shell } from 'electron';
 import { MainEvents } from '../shared/ipc';
 import { openDatabase } from './db';
 import { getAppSettings } from './db/repositories/settings';
@@ -62,7 +62,18 @@ function showToday(): void {
 
 app.whenReady().then(() => {
   const dbPath = path.join(app.getPath('userData'), 'awaken.db');
-  const db = openDatabase(dbPath, resolveMigrationsDir());
+  let db: ReturnType<typeof openDatabase>;
+  try {
+    db = openDatabase(dbPath, resolveMigrationsDir());
+  } catch (error) {
+    // Otherwise the app would keep running with no window and no explanation.
+    dialog.showErrorBox(
+      'AwakeN can’t open its database',
+      `${error instanceof Error ? error.message : String(error)}\n\nNothing was changed. The database is at:\n${dbPath}`,
+    );
+    app.quit();
+    return;
+  }
 
   // Apply the saved theme before the window opens.
   nativeTheme.themeSource = getAppSettings(db).theme;

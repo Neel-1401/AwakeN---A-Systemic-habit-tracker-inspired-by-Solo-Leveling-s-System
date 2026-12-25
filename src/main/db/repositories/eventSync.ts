@@ -18,20 +18,37 @@ export interface PushItem {
   /** Deleted events included (deletedAt set): their delete still has to reach Google. */
   event: CalendarEvent;
   changeSeq: number;
+  /** What Google had when AwakeN last saw it (contentOf), '*' for "whatever it has now", or null: unknown. */
+  syncedCopy: string | null;
 }
+
+/** Which version of an event Google has: its ID, etag and content. */
+export interface GoogleVersion {
+  googleEventId: string;
+  googleEtag: string | null;
+  syncedCopy: string | null;
+}
+
+const toItem = (row: EventRow): PushItem => ({
+  event: rowToEvent(row),
+  changeSeq: row.changeSeq,
+  syncedCopy: row.syncedCopy,
+});
 
 const LAST_SYNC_KEY = 'googleLastSyncAt';
 
+/** Repeating events come before their one-day changes, which need the series to be in Google. */
 export function listPending(db: Database.Database): PushItem[] {
   return (
     // Invitations are never pushed (they can't become pending; this makes sure).
-    db.prepare(`SELECT * FROM events WHERE syncState = 'pending' AND readOnly = 0 ORDER BY updatedAt, id`).all() as EventRow[]
-  ).map((row) => ({ event: rowToEvent(row), changeSeq: row.changeSeq }));
+    db.prepare(`SELECT * FROM events WHERE syncState = 'pending' AND readOnly = 0
+                ORDER BY seriesId IS NOT NULL, updatedAt, id`).all() as EventRow[]
+  ).map(toItem);
 }
 
 export function getPushItem(db: Database.Database, id: string): PushItem | null {
   const row = db.prepare('SELECT * FROM events WHERE id = ?').get(id) as EventRow | undefined;
-  return row ? { event: rowToEvent(row), changeSeq: row.changeSeq } : null;
+  return row ? toItem(row) : null;
 }
 
 /**
@@ -42,11 +59,11 @@ export function markPushed(
   db: Database.Database,
   id: string,
   changeSeq: number,
-  google: { googleEventId: string; googleEtag: string },
+  google: GoogleVersion,
 ): void {
   db.prepare(
     `UPDATE events
-     SET googleEventId = @googleEventId, googleEtag = @googleEtag,
+     SET googleEventId = @googleEventId, googleEtag = @googleEtag, syncedCopy = @syncedCopy,
          syncState = CASE WHEN changeSeq = @changeSeq THEN 'synced' ELSE 'pending' END
      WHERE id = @id AND syncState = 'pending'`,
   ).run({ id, changeSeq, ...google });
@@ -65,6 +82,79 @@ export function adoptGoogleEvent(
     `UPDATE events SET googleEventId = @googleEventId, googleEtag = @googleEtag
      WHERE id = @id AND syncState = 'pending'`,
   ).run({ id, ...google });
+}
+
+/** Google's ID, etag and content moved on, but there's nothing in it for the event here. */
+export function adoptVersion(db: Database.Database, id: string, google: GoogleVersion): void {
+  db.prepare(
+    `UPDATE events SET googleEventId = @googleEventId, googleEtag = @googleEtag, syncedCopy = @syncedCopy
+     WHERE id = @id`,
+  ).run({ id, ...google });
+}
+
+/** A one-day change with nothing left to send: its series is gone, or that day is already normal. */
+export function markSettled(db: Database.Database, id: string, changeSeq: number): void {
+  db.prepare(
+    `UPDATE events SET syncState = 'synced', syncError = NULL
+     WHERE id = ? AND changeSeq = ? AND syncState = 'pending'`,
+  ).run(id, changeSeq);
+}
+
+/**
+ * A repeating event was just sent. Google overwrote its changed days' own title, description and
+ * reminders with the series', so the days that have their own are queued to be sent again.
+ * Returns how many.
+ */
+export function requeueOwnDays(db: Database.Database, seriesId: string): number {
+  return db.transaction(() => {
+    db.prepare(
+      `UPDATE events SET syncedCopy = '*'
+       WHERE seriesId = ? AND deletedAt IS NULL AND skipped = 0 AND googleEventId IS NOT NULL`,
+    ).run(seriesId);
+    return db
+      .prepare(
+        `UPDATE events SET syncState = 'pending', changeSeq = changeSeq + 1
+         WHERE seriesId = @seriesId AND deletedAt IS NULL AND skipped = 0 AND syncState = 'synced' AND readOnly = 0
+           AND EXISTS (
+             SELECT 1 FROM events series
+             WHERE series.id = @seriesId
+               AND (series.title != events.title OR series.description IS NOT events.description
+                 OR series.kind != events.kind OR series.reminderMinutes != events.reminderMinutes)
+           )`,
+      )
+      .run({ seriesId }).changes;
+  })();
+}
+
+/**
+ * Google's version of a series replaced an edit here that had reset its one-day changes, so the
+ * reset is off: the changes come back.
+ */
+export function reviveResetDays(db: Database.Database, seriesId: string): void {
+  db.prepare(
+    `UPDATE events SET deletedAt = NULL, changeSeq = changeSeq + 1
+     WHERE seriesId = ? AND deletedAt IS NOT NULL AND syncState = 'pending'`,
+  ).run(seriesId);
+}
+
+/** Whether a day of this series was changed here and Google doesn't have that change yet. */
+export function hasUnsentDays(db: Database.Database, seriesId: string): boolean {
+  return Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM events
+         WHERE seriesId = ? AND deletedAt IS NULL AND skipped = 0 AND syncState IN ('pending', 'error')`,
+      )
+      .get(seriesId),
+  );
+}
+
+/** The row for one day of a series, undone changes included. */
+export function findDayRow(db: Database.Database, seriesId: string, originalStart: string): PushItem | null {
+  const row = db
+    .prepare('SELECT * FROM events WHERE seriesId = ? AND originalStart = ?')
+    .get(seriesId, originalStart) as EventRow | undefined;
+  return row ? toItem(row) : null;
 }
 
 /** A deleted event that never reached Google: nothing to do there. */
@@ -102,13 +192,13 @@ export function countSyncStates(db: Database.Database): { pending: number; faile
   return { pending: row.pending, failed: row.failed, conflicts: row.conflicts };
 }
 
-/** Events that exist only in AwakeN (made while Google wasn't connected). */
+/** Events that exist only in AwakeN (made while Google wasn't connected). One-day changes go with their series. */
 export function countLocalOnly(db: Database.Database): number {
   return (
     db
       .prepare(
         `SELECT COUNT(*) AS n FROM events
-         WHERE deletedAt IS NULL AND syncState = 'local' AND googleEventId IS NULL`,
+         WHERE deletedAt IS NULL AND syncState = 'local' AND googleEventId IS NULL AND seriesId IS NULL`,
       )
       .get() as { n: number }
   ).n;
@@ -116,12 +206,12 @@ export function countLocalOnly(db: Database.Database): number {
 
 /** Queues every local-only event for upload. Returns how many. */
 export function queueLocalOnly(db: Database.Database): number {
-  return db
-    .prepare(
-      `UPDATE events SET syncState = 'pending', syncError = NULL, changeSeq = changeSeq + 1
-       WHERE deletedAt IS NULL AND syncState = 'local' AND googleEventId IS NULL`,
-    )
-    .run().changes;
+  const count = countLocalOnly(db);
+  db.prepare(
+    `UPDATE events SET syncState = 'pending', syncError = NULL, changeSeq = changeSeq + 1
+     WHERE deletedAt IS NULL AND syncState = 'local' AND googleEventId IS NULL`,
+  ).run();
+  return count;
 }
 
 /** Failed events first, then conflict notes, each by start. */
@@ -129,17 +219,20 @@ export function listFailed(db: Database.Database): FailedSyncItem[] {
   return (
     db
       .prepare(
-        `SELECT id, title, startAt, allDay, deletedAt, syncError, syncState FROM events
+        `SELECT id, title, startAt, allDay, deletedAt, skipped, syncError, syncState FROM events
          WHERE syncState = 'error' OR syncError IS NOT NULL
          ORDER BY syncState != 'error', startAt, id`,
       )
-      .all() as Pick<EventRow, 'id' | 'title' | 'startAt' | 'allDay' | 'deletedAt' | 'syncError' | 'syncState'>[]
+      .all() as Pick<
+        EventRow,
+        'id' | 'title' | 'startAt' | 'allDay' | 'deletedAt' | 'skipped' | 'syncError' | 'syncState'
+      >[]
   ).map((row) => ({
     id: row.id,
     title: row.title,
     startAt: row.startAt,
     allDay: row.allDay === 1,
-    deleted: row.deletedAt !== null,
+    deleted: row.deletedAt !== null || row.skipped === 1,
     error: row.syncError ?? 'Couldn’t sync with Google Calendar.',
     conflict: row.syncState !== 'error',
   }));
@@ -173,7 +266,7 @@ export function setLastSyncAt(db: Database.Database, at: Date): void {
  * Google's nextSyncToken for the primary calendar. The version in the key forces one full sync
  * when it changes, e.g. when AwakeN starts importing something earlier syncs skipped.
  */
-const SYNC_TOKEN_KEY = 'googleSyncToken:v1';
+const SYNC_TOKEN_KEY = 'googleSyncToken:v2';
 const LAST_PULL_KEY = 'googleLastPullAt';
 /** The Google account the stored googleEventIds belong to. Kept after Disconnect. */
 const LINKED_EMAIL_KEY = 'googleLinkedEmail';
@@ -222,7 +315,7 @@ export function unlinkAll(db: Database.Database): number {
   return db
     .prepare(
       `UPDATE events
-       SET googleEventId = NULL, googleEtag = NULL, syncState = 'local', syncError = NULL,
+       SET googleEventId = NULL, googleEtag = NULL, syncedCopy = NULL, syncState = 'local', syncError = NULL,
            readOnly = 0, changeSeq = changeSeq + 1
        WHERE googleEventId IS NOT NULL OR syncState != 'local' OR syncError IS NOT NULL`,
     )
@@ -238,13 +331,11 @@ export function findForGoogle(db: Database.Database, googleEventId: string, loca
     (localId
       ? db.prepare('SELECT * FROM events WHERE id = ? AND googleEventId IS NULL').get(localId)
       : undefined)) as EventRow | undefined;
-  return row ? { event: rowToEvent(row), changeSeq: row.changeSeq } : null;
+  return row ? toItem(row) : null;
 }
 
 /** What Google's version of an event sets locally. */
-export interface RemoteVersion {
-  googleEventId: string;
-  googleEtag: string | null;
+export interface RemoteVersion extends GoogleVersion {
   title: string;
   description: string | null;
   startAt: string;
@@ -254,12 +345,20 @@ export interface RemoteVersion {
   reminderMinutes: number[] | null;
   recurrenceRule: string | null;
   readOnly: boolean;
+  /** One day of a series: which series, which day, and whether it's deleted. */
+  seriesId?: string;
+  originalStart?: string;
+  skipped?: boolean;
 }
 
 function remoteColumns(remote: RemoteVersion) {
   return {
     googleEventId: remote.googleEventId,
     googleEtag: remote.googleEtag,
+    syncedCopy: remote.syncedCopy,
+    seriesId: remote.seriesId ?? null,
+    originalStart: remote.originalStart ?? null,
+    skipped: remote.skipped ? 1 : 0,
     title: remote.title,
     description: remote.description,
     startAt: remote.startAt,
@@ -278,10 +377,12 @@ export function insertImported(db: Database.Database, remote: RemoteVersion, upd
   db.prepare(
     `INSERT INTO events
        (id, title, description, startAt, endAt, allDay, kind, completedAt, reminderMinutes,
-        recurrenceRule, googleEventId, googleEtag, syncState, readOnly, createdAt, updatedAt, deletedAt)
+        recurrenceRule, googleEventId, googleEtag, syncState, readOnly, syncedCopy, seriesId, originalStart, skipped,
+        createdAt, updatedAt, deletedAt)
      VALUES
        (@id, @title, @description, @startAt, @endAt, @allDay, @kind, NULL, @reminderMinutes,
-        @recurrenceRule, @googleEventId, @googleEtag, 'synced', @readOnly, @createdAt, @updatedAt, NULL)`,
+        @recurrenceRule, @googleEventId, @googleEtag, 'synced', @readOnly, @syncedCopy, @seriesId, @originalStart, @skipped,
+        @createdAt, @updatedAt, NULL)`,
   ).run({ id, ...remoteColumns(remote), createdAt: now.toISOString(), updatedAt: updated });
   return id;
 }
@@ -296,8 +397,9 @@ export function overwriteFromGoogle(db: Database.Database, id: string, remote: R
     `UPDATE events
      SET title = @title, description = @description, startAt = @startAt, endAt = @endAt, allDay = @allDay,
          kind = @kind, reminderMinutes = @reminderMinutes, recurrenceRule = @recurrenceRule,
-         readOnly = @readOnly, googleEventId = @googleEventId, googleEtag = @googleEtag,
-         deletedAt = NULL, syncState = 'synced',
+         readOnly = @readOnly, googleEventId = @googleEventId, googleEtag = @googleEtag, syncedCopy = @syncedCopy,
+         seriesId = COALESCE(@seriesId, seriesId), originalStart = COALESCE(@originalStart, originalStart),
+         skipped = @skipped, deletedAt = NULL, syncState = 'synced',
          syncError = CASE WHEN @note IS NOT NULL THEN @note WHEN syncState = 'error' THEN NULL ELSE syncError END,
          changeSeq = changeSeq + 1
      WHERE id = @id`,
@@ -308,12 +410,13 @@ export function overwriteFromGoogle(db: Database.Database, id: string, remote: R
 export function softDeleteFromGoogle(
   db: Database.Database,
   id: string,
-  google: { googleEventId: string; googleEtag: string | null },
+  google: GoogleVersion,
   now: Date,
 ): void {
   db.prepare(
     `UPDATE events
      SET deletedAt = @now, syncState = 'synced', googleEventId = @googleEventId, googleEtag = @googleEtag,
+         syncedCopy = @syncedCopy,
          syncError = CASE WHEN syncState = 'error' THEN NULL ELSE syncError END, changeSeq = changeSeq + 1
      WHERE id = @id`,
   ).run({ id, now: now.toISOString(), ...google });
@@ -323,11 +426,11 @@ export function softDeleteFromGoogle(
 export function markBothDeleted(
   db: Database.Database,
   id: string,
-  google: { googleEventId: string; googleEtag: string | null },
+  google: GoogleVersion,
 ): void {
   db.prepare(
     `UPDATE events
-     SET syncState = 'synced', googleEventId = @googleEventId, googleEtag = @googleEtag,
+     SET syncState = 'synced', googleEventId = @googleEventId, googleEtag = @googleEtag, syncedCopy = @syncedCopy,
          syncError = CASE WHEN syncState = 'error' THEN NULL ELSE syncError END
      WHERE id = @id`,
   ).run({ id, ...google });
@@ -340,12 +443,13 @@ export function markBothDeleted(
 export function keepLocalVersion(
   db: Database.Database,
   id: string,
-  google: { googleEventId: string; googleEtag: string | null },
+  google: GoogleVersion,
   note: string,
 ): void {
   db.prepare(
     `UPDATE events
-     SET syncState = 'pending', googleEventId = @googleEventId, googleEtag = @googleEtag, syncError = @note
+     SET syncState = 'pending', googleEventId = @googleEventId, googleEtag = @googleEtag, syncedCopy = @syncedCopy,
+         syncError = @note
      WHERE id = @id`,
   ).run({ id, ...google, note });
 }
@@ -357,12 +461,13 @@ export function keepLocalVersion(
 export function markDeletedInGoogle(
   db: Database.Database,
   id: string,
-  google: { googleEventId: string; googleEtag: string | null },
+  google: GoogleVersion,
   message: string,
 ): void {
   db.prepare(
     `UPDATE events
-     SET syncState = 'error', googleEventId = @googleEventId, googleEtag = @googleEtag, syncError = @message
+     SET syncState = 'error', googleEventId = @googleEventId, googleEtag = @googleEtag, syncedCopy = @syncedCopy,
+         syncError = @message
      WHERE id = @id`,
   ).run({ id, ...google, message });
 }

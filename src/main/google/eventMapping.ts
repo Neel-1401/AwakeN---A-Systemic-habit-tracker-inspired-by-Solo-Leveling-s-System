@@ -166,14 +166,53 @@ export function toGooglePatch(event: MappableEvent, timeZone = GOOGLE_TIME_ZONE)
   };
 }
 
-/** One changed or cancelled occurrence of a repeating event. Not imported yet (Phase 7b). */
-export function isException(resource: GoogleEventResource): boolean {
-  return Boolean(resource.recurringEventId);
+/** The body for changing one day of a series: a day has no repeat of its own. */
+export function toGoogleDayPatch(day: MappableEvent, timeZone = GOOGLE_TIME_ZONE): GoogleEventBody {
+  const { recurrence: _recurrence, ...body } = toGooglePatch(day, timeZone);
+  return body;
+}
+
+/**
+ * Google's ID for one day of a series: the series' ID plus when that day was meant to start,
+ * e.g. abc_20261124T033000Z, or abc_20261124 for an all-day series.
+ */
+export function instanceIdFor(seriesGoogleId: string, originalStart: string): string {
+  return `${seriesGoogleId}_${originalStart.replace(/[-:]|\.\d+/g, '')}`;
+}
+
+/** When a changed or deleted day was meant to start, as stored. */
+export function originalStartOf(resource: GoogleEventResource): string | null {
+  const { date, dateTime } = resource.originalStartTime ?? {};
+  return date ? (DAY_KEY.test(date) ? date : null) : utcIso(dateTime);
 }
 
 /** Working-location entries ("Home", "Office") aren't events; everything else is shown. */
 export function isImportable(resource: GoogleEventResource): boolean {
-  return !isException(resource) && resource.eventType !== 'workingLocation';
+  return resource.eventType !== 'workingLocation';
+}
+
+/** What contentOf gives for an event that's deleted in Google. */
+export const DELETED_CONTENT = 'deleted';
+
+/** The parts of an event AwakeN syncs, as one string to compare. */
+export function contentOfEvent(event: Omit<ImportedEvent, 'readOnly'> | MappableEvent): string {
+  return JSON.stringify([
+    event.title,
+    event.description || null,
+    event.startAt,
+    event.endAt,
+    event.allDay,
+    event.kind,
+    event.reminderMinutes,
+    event.recurrenceRule || null,
+  ]);
+}
+
+/** The same for Google's version. null when Google's reply doesn't say enough. */
+export function contentOf(resource: GoogleEventResource): string | null {
+  if (resource.status === 'cancelled') return DELETED_CONTENT;
+  const event = fromGoogle(resource);
+  return event && contentOfEvent(event);
 }
 
 function utcIso(value: string | null | undefined): string | null {

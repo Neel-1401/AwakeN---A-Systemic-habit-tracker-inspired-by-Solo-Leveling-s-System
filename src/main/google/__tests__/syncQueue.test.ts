@@ -704,18 +704,6 @@ describe('SyncQueue: pull', () => {
     expect(db.prepare(`SELECT kind FROM events WHERE googleEventId = 't1'`).get()).toEqual({ kind: 'task' });
   });
 
-  it('one changed or cancelled occurrence of a repeating event is not imported (yet)', async () => {
-    const { queue, transport } = setup();
-    transport.replies.push(
-      page([
-        googleEvent({ id: 'r1_20261124', recurringEventId: 'r1', originalStartTime: { dateTime: lecture.startAt } }),
-        { id: 'r1_20261125', status: 'cancelled', recurringEventId: 'r1' },
-      ]),
-    );
-    await queue.syncNow();
-    expect(db.prepare('SELECT COUNT(*) AS n FROM events').get()).toEqual({ n: 0 });
-  });
-
   it('offline during the pull: nothing is pushed, and the next pass pulls again', async () => {
     const { queue, transport } = setup();
     addPending();
