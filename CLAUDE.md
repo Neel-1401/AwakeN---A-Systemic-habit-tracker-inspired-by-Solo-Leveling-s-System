@@ -103,7 +103,7 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 ## 9. Build phases (stop and wait for me after each)
 
 **Status, 25 Dec 2026:** Phases 1-7, the final UI (section 3), 8a and 8b are done and on `main`.
-Next: 8c and 8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
+8c is built and being tested on `phase-8c`. Next: 8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -156,8 +156,6 @@ Next: 8c and 8d, which finishes the Windows app. Then 9 and 10. New work branche
   reminders still come from Google Calendar.
 - Using google-auth-library instead of googleapis (0.8 MB vs 246 MB); Calendar calls
   go through client.request() with our own small types. (Decided in Phase 5, 2026-11-20.)
-- Tray icon and launch-at-login are deferred to Phase 8. Until then, closing the window quits
-  the app and habit reminders stop.
 - **Final UI (2026-12-24):** section 3 above. `habits.area` (migration 0006) says which part a habit
   is in; NULL means not sorted yet, and Core offers to sort those. The old per-habit colour is still
   stored but no longer shown. The whole look (colours, profiles, effects) is one JSON setting, `look`.
@@ -175,6 +173,12 @@ Next: 8c and 8d, which finishes the Windows app. Then 9 and 10. New work branche
 
 - **Shortcuts (Phase 8b, 2026-12-25):** single keys through `useShortcuts`; `?` lists them. A new one
   also goes in the list in `ShortcutsDialog.tsx`.
+
+- **Tray (Phase 8c, 2026-12-25):** closing the window destroys it; main keeps running. One copy per user
+  data folder. Launch at login is read from Windows, not our settings, and is refused unless
+  `app.isPackaged`. **For 8d:** `isPackaged` is also true for the unpacked build folder, so only switch it
+  on in the installed copy; uninstalling must remove the login entry; and the installed app must keep
+  using `%APPDATA%\awaken`, so your data is still there.
 
 ## 12. Android notes (Phases 9 and 10)
 Don't start or scaffold any of this before Phase 8 is done. Ask before adding each plugin.

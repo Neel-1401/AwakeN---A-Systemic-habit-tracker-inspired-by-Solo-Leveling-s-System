@@ -46,7 +46,7 @@ Early. I’m building it in phases. The first seven are done; Phase 8 (polish an
 - [ ] **8. Polish and installers**, in four steps:
   - [x] 8a. Speed (numbers [below](#speed))
   - [x] 8b. Empty states, error messages, JSON export, keyboard shortcuts
-  - [ ] 8c. Tray icon and launch at login
+  - [ ] 8c. Tray icon and launch at login (built, being tried out)
   - [ ] 8d. Windows installer
 
 The final look is in too (24 December 2026), across every screen.
@@ -207,6 +207,11 @@ downloads its own binary the first time it runs. If a future upgrade breaks this
 
 The database ends up in Electron's user data folder (`%APPDATA%\awaken\awaken.db` on Windows).
 Settings shows the exact place and opens the folder.
+
+**In the tray:** closing the window leaves AwakeN running as a hexagon in the tray, so reminders and sync
+keep going. Click it to open the window; right-click for Open AwakeN, Sync now and Quit. Settings can make
+closing quit instead. Only one copy runs at a time, so quit it before starting a new build. Starting with
+Windows is off until you switch it on, and only works in the installed app.
 
 **Export as JSON** in Settings saves habits (archived ones too), ticks, calendar items and settings to
 one file. Deleted things, the Google account and its sync details are left out. There's no import yet.
