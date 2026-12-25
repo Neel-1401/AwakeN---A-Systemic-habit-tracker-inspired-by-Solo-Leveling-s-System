@@ -15,7 +15,7 @@ Everything is stored locally in SQLite. There's no account and no server.
 
 ## Where it's at
 
-Early. I’m building it in phases. The first six are done, and Phase 7 (pulling changes back from Google Calendar) is half done.
+Early. I’m building it in phases. The first seven are done; Phase 8 (polish and the Windows installer) is under way.
 
 - [x] **1. Foundation**: Electron + React + TypeScript, the SQLite schema, and IPC between the
       window and the database
@@ -37,13 +37,17 @@ Early. I’m building it in phases. The first six are done, and Phase 7 (pulling
       this computer, a clear "sign-in expired" state with Reconnect. No events are synced yet.
 - [x] **6. Push events to Google Calendar**: new, changed and deleted events and tasks go to my
       primary calendar with their reminders; works offline and catches up later
-- [ ] **7. Pull changes back from Google**, in three steps:
+- [x] **7. Pull changes back from Google**, in three steps:
   - [x] 7a. Pull from my primary calendar (incremental, with a full re-sync when Google asks),
         conflicts settled by the newer change with a note, invitations read-only, and a guard
         against switching Google accounts
   - [x] 7b. One-day changes to repeating events
   - [x] 7c. Task ticks synced, sync details in Settings
-- [ ] 8. Polish and installers
+- [ ] **8. Polish and installers**, in four steps:
+  - [ ] 8a. Speed (built, being tried out; numbers [below](#speed))
+  - [ ] 8b. Empty states, error messages, JSON export, keyboard shortcuts
+  - [ ] 8c. Tray icon and launch at login
+  - [ ] 8d. Windows installer
 
 The final look is in too (24 December 2026), across every screen.
 
@@ -201,6 +205,34 @@ downloads its own binary the first time it runs. If a future upgrade breaks this
 `npm run check:native` will say which runtime failed.
 
 The database ends up in Electron's user data folder (`%APPDATA%\awaken\awaken.db` on Windows).
+
+## Speed
+
+Phase 8a, measured on 25 December 2026 on my own laptop: production builds, a test database with 12
+habits, 2,252 ticks and 208 events. Times are medians, and vary by a third or so from run to run.
+
+| | Before | After |
+| --- | --- | --- |
+| Tick a habit until it shows | 117 ms | 34 ms |
+| Database requests per tick | 4 | 1 |
+| Calendar reloads in an hour of syncing with nothing new (Calendar open) | 84 | 0 |
+| Reminder checks a day | 2,880 | about 50 |
+| JavaScript loaded at start | 972 KB | 369 KB |
+| Window's code ready after opening | 247 ms | 143 ms |
+| Open Calendar the first time | 51 ms | 30 ms |
+| Main process code | 150 KB | 76 KB |
+| Save a tick in the database | 0.13 ms | 0.04 ms |
+| Read the settings | 0.05 ms | 0.02 ms |
+| Start the app until Core shows | 0.9 s | 0.9 s |
+
+- **Ticks** show at once and are saved after; if saving fails, the tick is undone and the error shown.
+- **The calendar** reloads only when an event really changed (`src/main/db/eventChanges.ts`).
+- **Reminders** use one timer for the next one. It also looks at least every 30 minutes, in case the
+  computer's clock is changed.
+- **Calendar and Settings** load when they're first opened. The styles stay in one file in the same
+  order, so nothing looks different.
+- **SQL statements** are prepared once and reused.
+- SQLite's `synchronous = NORMAL` needed no change: better-sqlite3 already uses it with WAL.
 
 ## How it's laid out
 
