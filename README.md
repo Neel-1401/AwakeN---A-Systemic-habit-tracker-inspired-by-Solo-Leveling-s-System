@@ -41,7 +41,7 @@ Early. I’m building it in phases. The first six are done, and Phase 7 (pulling
   - [x] 7a. Pull from my primary calendar (incremental, with a full re-sync when Google asks),
         conflicts settled by the newer change with a note, invitations read-only, and a guard
         against switching Google accounts
-  - [ ] 7b. One-day changes to repeating events (built; being tried out with real Google Calendar)
+  - [x] 7b. One-day changes to repeating events
   - [ ] 7c. Task ticks synced, sync details in Settings
 - [ ] 8. Polish and installers
 

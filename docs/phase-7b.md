@@ -71,7 +71,7 @@ that somebody edited that day. A day Google has reset comes back as cancelled wi
 
 ## How it's built (2026-12-25)
 
-All six points and additions a-f are built. Waiting for a try-out with real Google Calendar.
+All six points and additions a-f are built, and work with real Google Calendar.
 
 - **Storage:** migration 0007 adds `seriesId`, `originalStart`, `skipped` and `syncedCopy` to events,
   with one row per series and original start. `openDatabase` first saves
