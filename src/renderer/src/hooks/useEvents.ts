@@ -5,8 +5,12 @@ export interface EventsData {
   /** Occurrences in the range, or null while the current range hasn't loaded yet. */
   occurrences: EventOccurrenceDto[] | null;
   create(input: EventInput): Promise<void>;
-  update(id: string, input: EventInput): Promise<void>;
+  /** Repeating items: every repeat. mayResetDays: you agreed to reset changed and deleted days. */
+  update(id: string, input: EventInput, mayResetDays?: boolean): Promise<void>;
   remove(id: string): Promise<void>;
+  /** Repeating items: this day only. */
+  updateDay(seriesId: string, originalStart: string, input: EventInput): Promise<void>;
+  removeDay(seriesId: string, originalStart: string): Promise<void>;
   /** Repeating tasks need the occurrence's day; one-off tasks ignore it. */
   toggleTask(occurrence: EventOccurrenceDto): Promise<void>;
 }
@@ -45,6 +49,8 @@ export function useEvents(fromDay: string, toDay: string): EventsData {
     create: after(window.api.calendar.create),
     update: after(window.api.calendar.update),
     remove: after(window.api.calendar.delete),
+    updateDay: after(window.api.calendar.updateDay),
+    removeDay: after(window.api.calendar.deleteDay),
     toggleTask: after((occurrence: EventOccurrenceDto) =>
       window.api.calendar.toggleTaskDone(
         occurrence.event.id,

@@ -52,3 +52,8 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+/* "This day only" or "Every repeat" */
+.repeat-scope__text {
+  margin-bottom: 18px;
+}

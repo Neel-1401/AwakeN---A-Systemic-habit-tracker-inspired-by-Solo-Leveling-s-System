@@ -15,7 +15,7 @@ export function occurrenceLabel(o: EventOccurrenceDto): string {
   const parts = [o.event.title];
   if (o.event.kind === 'task') parts.push(o.done ? 'task, done' : 'task');
   parts.push(o.event.allDay ? 'all day' : `${clockTime(o.startAt)} to ${clockTime(o.endAt)}`);
-  if (o.event.recurrenceRule) parts.push('repeats');
+  if (o.series || o.event.recurrenceRule) parts.push('repeats');
   if (o.event.syncState === 'error') parts.push('didn’t sync to Google Calendar');
   return parts.join(', ');
 }

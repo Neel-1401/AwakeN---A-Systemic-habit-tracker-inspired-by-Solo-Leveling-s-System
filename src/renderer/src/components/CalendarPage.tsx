@@ -4,14 +4,14 @@ import { monthWeeks } from '../../../core/calendar';
 import { parseDay, toDay, type WeekStartsOn } from '../../../core/dates';
 import { eventToForm, newAllDayForm, newEventForm, type EventForm } from '../../../core/eventForm';
 import type { CalendarEvent } from '../../../core/types';
-import type { EventOccurrenceDto } from '../../../shared/ipc';
+import type { EventInput, EventOccurrenceDto } from '../../../shared/ipc';
 import { useEvents } from '../hooks/useEvents';
 import { useNow } from '../hooks/useNow';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 import { errorMessage } from '../lib/format';
 import { CalendarMonth } from './CalendarMonth';
-import { EventDialog } from './EventDialog';
+import { EventDialog, RepeatScopeDialog } from './EventDialog';
 import { Hero } from './Hero';
 import { Icon } from './Icon';
 import { PeriodToolbar } from './PeriodToolbar';
@@ -27,11 +27,18 @@ const VIEW_TABS = [
   { value: 'month', label: 'Month' },
 ] as const satisfies readonly { value: CalendarView; label: string }[];
 
+/** Which day of a repeating item "This day only" is about. */
+interface OneDay {
+  seriesId: string;
+  originalStart: string;
+}
+
 /**
- * null: closed. Otherwise the form to start from, plus the stored event when editing.
+ * null: closed. Otherwise the form to start from, plus the stored event when editing, and the day
+ * when only one day of a repeating item is being edited.
  * `opened` gives each opening its own React key, so a new dialog never keeps an old one's fields.
  */
-type DialogState = null | { form: EventForm; event?: CalendarEvent; opened: number };
+type DialogState = null | { form: EventForm; event?: CalendarEvent; oneDay?: OneDay; opened: number };
 
 /** Where to land when another page sends you here, e.g. a day on the hologram. */
 export interface CalendarRequest {
@@ -69,7 +76,10 @@ export function CalendarPage({ request, status, weekStartsOn, onOpenSettings }: 
   const [error, setError] = useState<string | null>(null);
   const [showFailed, setShowFailed] = useState(false);
   const sync = useSyncStatus();
-  const open = (form: EventForm, event?: CalendarEvent) => setDialog({ form, event, opened: Date.now() });
+  /** A repeating item was opened: ask "This day only" or "Every repeat" first. */
+  const [choosing, setChoosing] = useState<EventOccurrenceDto | null>(null);
+  const open = (form: EventForm, event?: CalendarEvent, oneDay?: OneDay) =>
+    setDialog({ form, event, oneDay, opened: Date.now() });
 
   const anchorDate = parseDay(anchor);
   // Month view also shows the edges of the neighbouring months, so it loads those days too.
@@ -135,8 +145,23 @@ export function CalendarPage({ request, status, weekStartsOn, onOpenSettings }: 
     n: newEvent,
   });
 
-  const openOccurrence = (occurrence: EventOccurrenceDto) =>
-    open(eventToForm(occurrence.event), occurrence.event);
+  const openOccurrence = (occurrence: EventOccurrenceDto) => {
+    if (occurrence.series && !occurrence.event.readOnly) setChoosing(occurrence);
+    else open(eventToForm(occurrence.event), occurrence.event);
+  };
+
+  function openScope({ event, series, originalStart, startAt, endAt }: EventOccurrenceDto, scope: 'day' | 'series') {
+    setChoosing(null);
+    if (!series || !originalStart) return;
+    if (scope === 'series') open(eventToForm(series), series);
+    else open(eventToForm({ ...event, startAt, endAt, recurrenceRule: null }), event, { seriesId: series.id, originalStart });
+  }
+
+  function save(input: EventInput, mayResetDays: boolean): Promise<void> {
+    if (!dialog?.event) return data.create(input);
+    if (dialog.oneDay) return data.updateDay(dialog.oneDay.seriesId, dialog.oneDay.originalStart, input);
+    return data.update(dialog.event.id, input, mayResetDays);
+  }
   const toggleTask = (occurrence: EventOccurrenceDto) =>
     attempt(() => data.toggleTask(occurrence));
 
@@ -225,14 +250,25 @@ export function CalendarPage({ request, status, weekStartsOn, onOpenSettings }: 
 
       {showFailed && sync && <FailedSyncDialog status={sync} onClose={() => setShowFailed(false)} />}
 
+      {choosing && (
+        <RepeatScopeDialog
+          occurrence={choosing}
+          onPick={(scope) => openScope(choosing, scope)}
+          onClose={() => setChoosing(null)}
+        />
+      )}
+
       {dialog && (
         <EventDialog
           key={dialog.opened}
           initial={dialog.form}
           event={dialog.event}
+          oneDay={dialog.oneDay !== undefined}
           onClose={() => setDialog(null)}
-          onSave={(input) => (dialog.event ? data.update(dialog.event.id, input) : data.create(input))}
-          onDelete={(id) => data.remove(id)}
+          onSave={save}
+          onDelete={(id) =>
+            dialog.oneDay ? data.removeDay(dialog.oneDay.seriesId, dialog.oneDay.originalStart) : data.remove(id)
+          }
         />
       )}
     </>

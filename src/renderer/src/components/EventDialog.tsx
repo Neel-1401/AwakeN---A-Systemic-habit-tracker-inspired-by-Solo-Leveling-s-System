@@ -1,9 +1,11 @@
+import { format, parseISO } from 'date-fns';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { describeReminder, formToEvent, type EventForm } from '../../../core/eventForm';
-import type { RepeatChoice } from '../../../core/recurrence';
+import { isRepeating, type RepeatChoice } from '../../../core/recurrence';
 import type { CalendarEvent } from '../../../core/types';
-import type { EventInput } from '../../../shared/ipc';
+import type { EventInput, EventOccurrenceDto } from '../../../shared/ipc';
 import { errorMessage } from '../lib/format';
+import { clockTime } from './CalendarItem';
 import { Icon } from './Icon';
 import { SegmentedControl } from './SegmentedControl';
 import { WarningIcon } from './SyncStatus';
@@ -14,8 +16,11 @@ interface EventDialogProps {
   initial: EventForm;
   /** The stored event when editing (the whole series for a repeating one), undefined when new. */
   event?: CalendarEvent;
+  /** "This day only": saving and deleting change just one day of a repeating item. */
+  oneDay: boolean;
   onClose(): void;
-  onSave(input: EventInput): Promise<void>;
+  /** mayResetDays: you agreed to reset the changed and deleted days of a repeating item. */
+  onSave(input: EventInput, mayResetDays: boolean): Promise<void>;
   onDelete(id: string): Promise<void>;
 }
 
@@ -36,11 +41,65 @@ const REPEAT_LABELS: Record<RepeatChoice | 'none', string> = {
 const MAX_REMINDERS = 5;
 const REMINDER_PRESETS = [0, 10, 30, 60, 1440];
 
-export function EventDialog({ initial, event, onClose, onSave, onDelete }: EventDialogProps) {
+const longDay = (startAt: string) => format(parseISO(startAt), 'EEEE d MMMM');
+
+interface RepeatScopeDialogProps {
+  occurrence: EventOccurrenceDto;
+  onPick(scope: 'day' | 'series'): void;
+  onClose(): void;
+}
+
+/** Asked when a repeating item is opened. Editing and deleting then follow the answer. */
+export function RepeatScopeDialog({ occurrence, onPick, onClose }: RepeatScopeDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dayRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    dialogRef.current?.showModal();
+    dayRef.current?.focus();
+  }, []);
+  const { event, startAt } = occurrence;
+  return (
+    <dialog
+      ref={dialogRef}
+      className="habit-dialog"
+      aria-labelledby="repeat-scope-title"
+      aria-describedby="repeat-scope-text"
+      onCancel={(cancelEvent) => {
+        cancelEvent.preventDefault();
+        onClose();
+      }}
+    >
+      <h2 id="repeat-scope-title" className="habit-dialog__title">
+        {event.title}
+      </h2>
+      <p id="repeat-scope-text" className="note repeat-scope__text">
+        {longDay(startAt)}
+        {event.allDay ? '' : `, ${clockTime(startAt)}`}. This {event.kind} repeats. What do you want to edit or delete?
+      </p>
+      <div className="habit-dialog__footer">
+        <button type="button" className="button" onClick={onClose}>
+          Cancel
+        </button>
+        <div className="habit-dialog__buttons habit-dialog__buttons--end">
+          <button type="button" className="button" onClick={() => onPick('series')}>
+            Every repeat
+          </button>
+          <button ref={dayRef} type="button" className="button button--primary" onClick={() => onPick('day')}>
+            This day only
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+export function EventDialog({ initial, event, oneDay, onClose, onSave, onDelete }: EventDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<EventForm>(initial);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  /** Saving would reset changed or deleted days: how many, and what to save if you agree. */
+  const [resetting, setResetting] = useState<{ input: EventInput; count: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,12 +128,17 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
   const reminderChoices = [...new Set([...REMINDER_PRESETS, ...minutesOn])].sort((a, b) => a - b);
   const conflictNote = event?.syncState !== 'error' ? event?.syncError : null;
 
-  async function run(action: () => Promise<void>) {
+  // The whole series is being edited, as opposed to one day of it or an item that doesn't repeat.
+  const everyRepeat = !oneDay && Boolean(event?.recurrenceRule);
+  const cantShowRepeat = everyRepeat && !isRepeating(event?.recurrenceRule);
+
+  /** Closes the dialog when the action worked, unless it returns false. */
+  async function run(action: () => Promise<void | false>) {
     setBusy(true);
     setError(null);
     try {
-      await action();
-      onClose();
+      if ((await action()) === false) setBusy(false);
+      else onClose();
     } catch (caught) {
       setError(errorMessage(caught));
       setBusy(false);
@@ -89,7 +153,13 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
       setError(result.error);
       return;
     }
-    void run(() => onSave(result.value));
+    const input = result.value;
+    void run(async () => {
+      const count = event && everyRepeat ? await window.api.calendar.countDaysToReset(event.id, input) : 0;
+      if (count === 0) return onSave(input, false);
+      setResetting({ input, count });
+      return false;
+    });
   }
 
   /** Picking a time leaves Google's default reminders for your own. */
@@ -106,7 +176,10 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
       aria-labelledby="event-dialog-title"
       onCancel={(cancelEvent) => {
         cancelEvent.preventDefault();
-        if (!busy) onClose();
+        if (busy) return;
+        // Escape on the warning only takes back the save.
+        if (resetting) setResetting(null);
+        else onClose();
       }}
     >
       <form onSubmit={submit} noValidate>
@@ -120,6 +193,18 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
           </p>
         )}
 
+        {oneDay && event && (
+          <p className="event-dialog__notice">
+            Only {longDay(initial.startDay)} changes. The other days stay as they are.
+          </p>
+        )}
+
+        {cantShowRepeat && (
+          <p className="event-dialog__notice">
+            This repeat can’t be shown in AwakeN. Only the first date appears. See Google Calendar for the rest.
+          </p>
+        )}
+
         {event?.syncState === 'error' && (
           <p className="event-dialog__sync-error">
             <WarningIcon />
@@ -129,7 +214,7 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
 
         {conflictNote && <p className="event-dialog__notice">{conflictNote}</p>}
 
-        <fieldset className="event-dialog__fields" disabled={readOnly}>
+        <fieldset className="event-dialog__fields" disabled={readOnly || resetting !== null}>
           <label className="field">
             <span className="field__label">Title</span>
             <input
@@ -206,6 +291,7 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
             )}
         </fieldset>
 
+        {!oneDay && (
         <label className="field">
           <span className="field__label">Repeat</span>
           <select
@@ -229,8 +315,9 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
               This repeat can only be changed in Google Calendar. Saving here keeps it.
             </span>
           )}
-          {event?.recurrenceRule && <span className="field__hint">Changes apply to every repeat.</span>}
+          {everyRepeat && <span className="field__hint">Changes apply to every repeat.</span>}
         </label>
+        )}
 
         <fieldset className="field">
           <legend className="field__label">Reminders</legend>
@@ -291,13 +378,51 @@ export function EventDialog({ initial, event, onClose, onSave, onDelete }: Event
               Close
             </button>
           </div>
+        ) : resetting ? (
+          <div
+            className="habit-dialog__confirm"
+            role="alertdialog"
+            aria-labelledby="event-reset-text"
+            aria-describedby="event-reset-hint"
+          >
+            <p id="event-reset-text">
+              {resetting.count === 1
+                ? '1 changed or deleted day will be reset'
+                : `${resetting.count} changed or deleted days will be reset`}
+            </p>
+            <p id="event-reset-hint" className="field__hint">
+              A new date, time or repeat puts every day back to normal, here and in Google Calendar. Deleted days come
+              back.
+            </p>
+            <div className="habit-dialog__buttons">
+              <button type="button" className="button" autoFocus disabled={busy} onClick={() => setResetting(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="button button--danger"
+                disabled={busy}
+                onClick={() => void run(() => onSave(resetting.input, true))}
+              >
+                Save and reset
+              </button>
+            </div>
+          </div>
         ) : confirmingDelete && event ? (
           <div className="habit-dialog__confirm" role="alertdialog" aria-labelledby="event-confirm-text">
             <p id="event-confirm-text">
-              Delete “{event.title}”?{event.recurrenceRule ? ' Every repeat is deleted too.' : ''}
+              {oneDay
+                ? `Delete “${event.title}” on ${longDay(initial.startDay)}? The other days stay.`
+                : `Delete “${event.title}”?${everyRepeat ? ' Every repeat is deleted, changed days too.' : ''}`}
             </p>
             <div className="habit-dialog__buttons">
-              <button type="button" className="button" disabled={busy} onClick={() => setConfirmingDelete(false)}>
+              <button
+                type="button"
+                className="button"
+                autoFocus
+                disabled={busy}
+                onClick={() => setConfirmingDelete(false)}
+              >
                 Keep it
               </button>
               <button
