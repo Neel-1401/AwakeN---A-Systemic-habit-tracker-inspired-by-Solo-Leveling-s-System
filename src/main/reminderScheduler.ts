@@ -1,17 +1,29 @@
 import type Database from 'better-sqlite3';
 import { Notification, powerMonitor } from 'electron';
-import { checkReminders, nextReminderAt } from './reminderCheck';
+import { getAppSettings } from './db/repositories/settings';
+import { createReminderDelivery } from './reminderDelivery';
 import { startReminderTimer, type ReminderTimer } from './reminderTimer';
 
 /**
- * Shows a quiet desktop notification. Clicking it calls `onClick`.
+ * Shows a desktop notification. Clicking it calls `onClick`.
  * Notifications are kept in a set until clicked: if the object were garbage-collected, a click
  * on the toast (even later, from the Windows notification centre) would do nothing.
  */
 const live = new Set<Notification>();
 
-export function showNotification(title: string, body: string, onClick: () => void, onShown?: () => void): void {
-  const notification = new Notification({ title, body, silent: true });
+export interface NotificationOptions {
+  title: string;
+  body: string;
+  /** Plays the normal Windows notification sound. */
+  sound: boolean;
+  onClick(): void;
+  /** Windows accepted it. */
+  onShown?(): void;
+  onFailed?(): void;
+}
+
+export function showNotification({ title, body, sound, onClick, onShown, onFailed }: NotificationOptions): void {
+  const notification = new Notification({ title, body, silent: !sound });
   live.add(notification);
   notification.on('click', () => {
     live.delete(notification);
@@ -21,6 +33,7 @@ export function showNotification(title: string, body: string, onClick: () => voi
   notification.on('failed', (_event, error) => {
     live.delete(notification);
     console.warn(`Notification failed: ${error}`);
+    onFailed?.();
   });
   notification.show();
 }
@@ -35,12 +48,20 @@ export function startReminderScheduler(db: Database.Database, onClick: () => voi
     console.warn('Desktop notifications are not supported here, so habit reminders will not show.');
     return { recheck: () => {}, stop: () => {} };
   }
-  const timer = startReminderTimer(
-    () => {
-      for (const notice of checkReminders(db)) showNotification(notice.title, notice.body, onClick);
-    },
-    (now) => nextReminderAt(db, now),
+  const delivery = createReminderDelivery(
+    db,
+    ({ title, body }, { shown, failed }) =>
+      showNotification({
+        title,
+        body,
+        sound: getAppSettings(db).reminderSound,
+        onClick,
+        onShown: shown,
+        onFailed: failed,
+      }),
+    () => timer.recheck(),
   );
+  const timer = startReminderTimer(delivery.check, delivery.nextAt);
   powerMonitor.on('resume', timer.recheck);
   return {
     recheck: timer.recheck,

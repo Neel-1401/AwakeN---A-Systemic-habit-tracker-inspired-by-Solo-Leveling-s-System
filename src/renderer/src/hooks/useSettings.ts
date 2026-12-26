@@ -8,6 +8,7 @@ const FALLBACK: AppSettings = {
   weekStartsOn: 1,
   habitsView: 'today',
   habitNotifications: true,
+  reminderSound: true,
   closeToTray: true,
   look: DEFAULT_LOOK,
 };

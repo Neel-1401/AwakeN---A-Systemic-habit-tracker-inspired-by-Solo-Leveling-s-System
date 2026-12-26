@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   weekStartsOn: 1,
   habitsView: 'today',
   habitNotifications: true,
+  reminderSound: true,
   closeToTray: true,
   look: DEFAULT_LOOK,
 };
@@ -18,6 +19,7 @@ const KEYS = {
   weekStartsOn: 'weekStartsOn',
   habitsView: 'habitsView',
   habitNotifications: 'habitNotifications',
+  reminderSound: 'reminderSound',
   closeToTray: 'closeToTray',
   look: 'look',
 } as const;
@@ -53,6 +55,7 @@ export function getAppSettings(db: Database.Database): AppSettings {
   const weekStartsOn = getSetting(db, KEYS.weekStartsOn);
   const habitsView = getSetting(db, KEYS.habitsView);
   const habitNotifications = getSetting(db, KEYS.habitNotifications);
+  const reminderSound = getSetting(db, KEYS.reminderSound);
   const closeToTray = getSetting(db, KEYS.closeToTray);
   return {
     theme: theme === 'light' || theme === 'dark' || theme === 'system' ? theme : DEFAULT_SETTINGS.theme,
@@ -63,6 +66,7 @@ export function getAppSettings(db: Database.Database): AppSettings {
         : DEFAULT_SETTINGS.habitsView,
     habitNotifications:
       habitNotifications === '0' ? false : habitNotifications === '1' ? true : DEFAULT_SETTINGS.habitNotifications,
+    reminderSound: reminderSound === '0' ? false : reminderSound === '1' ? true : DEFAULT_SETTINGS.reminderSound,
     closeToTray: closeToTray === '0' ? false : closeToTray === '1' ? true : DEFAULT_SETTINGS.closeToTray,
     look: getLook(db),
   };
@@ -82,6 +86,9 @@ export function updateAppSettings(
     if (changes.habitsView !== undefined) setSetting(db, KEYS.habitsView, changes.habitsView, now);
     if (changes.habitNotifications !== undefined) {
       setSetting(db, KEYS.habitNotifications, changes.habitNotifications ? '1' : '0', now);
+    }
+    if (changes.reminderSound !== undefined) {
+      setSetting(db, KEYS.reminderSound, changes.reminderSound ? '1' : '0', now);
     }
     if (changes.closeToTray !== undefined) {
       setSetting(db, KEYS.closeToTray, changes.closeToTray ? '1' : '0', now);

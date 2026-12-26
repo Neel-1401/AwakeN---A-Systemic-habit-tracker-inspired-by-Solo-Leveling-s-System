@@ -194,6 +194,10 @@ export function parseSettingsChanges(value: unknown): Partial<AppSettings> {
     }
     changes.habitNotifications = value.habitNotifications;
   }
+  if (value.reminderSound !== undefined) {
+    if (typeof value.reminderSound !== 'boolean') throw new ValidationError('Reminder sound must be on or off');
+    changes.reminderSound = value.reminderSound;
+  }
   if (value.closeToTray !== undefined) {
     if (typeof value.closeToTray !== 'boolean') throw new ValidationError('Close to tray must be on or off');
     changes.closeToTray = value.closeToTray;

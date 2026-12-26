@@ -177,7 +177,13 @@ function start(): void {
     googleTest: !app.isPackaged,
     testReminder: app.isPackaged
       ? undefined
-      : () => showNotification('Test reminder', '6:00 PM · not done yet today', showToday),
+      : () =>
+          showNotification({
+            title: 'Test reminder',
+            body: '6:00 PM · not done yet today',
+            sound: getAppSettings(db).reminderSound,
+            onClick: showToday,
+          }),
   });
 
   // Started by Windows at login: only the tray icon.
@@ -201,12 +207,13 @@ function start(): void {
       return;
     }
     if (getSetting(db, TRAY_NOTICE_KEY)) return;
-    showNotification(
-      'AwakeN is still running',
-      'Reminders and sync keep working. Click the hexagon in the tray to open it, or right-click it to quit.',
-      showWindow,
-      () => setSetting(db, TRAY_NOTICE_KEY, '1'),
-    );
+    showNotification({
+      title: 'AwakeN is still running',
+      body: 'Reminders and sync keep working. Click the hexagon in the tray to open it, or right-click it to quit.',
+      sound: false,
+      onClick: showWindow,
+      onShown: () => setSetting(db, TRAY_NOTICE_KEY, '1'),
+    });
   });
 }
 

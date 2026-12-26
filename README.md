@@ -77,8 +77,10 @@ and Google notifies my phone.
 Keyboard shortcuts on the Calendar page: `T` today, `J`/`K` (or ←/→) next and previous, `D` `W`
 `M` to switch views, `N` for a new event. They're ignored while you're typing or a dialog is open.
 
-If a habit has a reminder time and isn't done by then, a quiet desktop notification shows up
+If a habit has a reminder time and isn't done by then, a desktop notification shows up
 (within the hour, once a day). Clicking it opens Today. It only works while AwakeN is running.
+It plays the normal Windows sound, which Settings can turn off. If Windows couldn't show it, AwakeN tries
+again every 5 minutes within that hour. If nothing pops up, check Do not disturb in Windows Settings.
 
 Settings has the theme (system, light, dark), which day the week starts on, and a switch for
 reminder notifications. It also has colour profiles: pick five colours (or paste a Coolors link),

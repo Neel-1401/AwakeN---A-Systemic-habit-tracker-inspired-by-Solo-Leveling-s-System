@@ -72,6 +72,8 @@ export interface AppSettings {
   habitsView: HabitsView;
   /** Show desktop notifications for habit reminders. */
   habitNotifications: boolean;
+  /** Play the Windows notification sound with them. */
+  reminderSound: boolean;
   /** Closing the window keeps AwakeN running in the tray. Off: closing it quits. */
   closeToTray: boolean;
   /** Colours, colour profiles and effects. Always sent and saved whole. */

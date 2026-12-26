@@ -174,6 +174,9 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 - **Shortcuts (Phase 8b, 2026-12-25):** single keys through `useShortcuts`; `?` lists them. A new one
   also goes in the list in `ShortcutsDialog.tsx`.
 
+- **Reminders (Phase 8c, 2026-12-26):** a reminder is saved as shown only on Electron's `show` event; on
+  `failed` it's sent again after 5 minutes (`reminderDelivery.ts`). Sound is the `reminderSound` setting.
+
 - **Tray (Phase 8c, 2026-12-25):** closing the window destroys it; main keeps running. One copy per user
   data folder. Launch at login is read from Windows, not our settings, and is refused unless
   `app.isPackaged`. **For 8d:** `isPackaged` is also true for the unpacked build folder, so only switch it

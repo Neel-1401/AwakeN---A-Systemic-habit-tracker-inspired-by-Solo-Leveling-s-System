@@ -113,8 +113,20 @@ export function SettingsPage({ settings, onChange, onEditColours, notify, onShow
             />
             Desktop notifications for habit reminders
           </label>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={settings.reminderSound}
+              disabled={!settings.habitNotifications}
+              onChange={(event) => change({ reminderSound: event.target.checked })}
+            />
+            Play a sound
+          </label>
           <p className="muted settings-hint">
             Shown at a habit’s reminder time if it isn’t done yet, while AwakeN is running, in the tray too.
+          </p>
+          <p className="muted settings-hint">
+            If reminders don’t pop up, check Do not disturb in Windows Settings.
           </p>
           {import.meta.env.DEV && <TestReminderButton />}
           {import.meta.env.DEV && <SampleDataButton />}
