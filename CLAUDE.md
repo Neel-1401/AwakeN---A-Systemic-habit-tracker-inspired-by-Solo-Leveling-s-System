@@ -102,8 +102,8 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 
 ## 9. Build phases (stop and wait for me after each)
 
-**Status, 26 Dec 2026:** Phases 1-7, the final UI (section 3), 8a, 8b and 8c are done and on `main`.
-8d is built and being tested on `phase-8d`; it finishes the Windows app. Then 9 and 10. New work branches off `main`.
+**Status, 26 Dec 2026:** Phases 1-7, the final UI (section 3), and all of Phase 8 are done and on `main`.
+The Windows app is finished. Next: release 1.0, then 9 and 10 (Android, after my finals). New work branches off `main`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -120,7 +120,7 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
      (App and search), so include them in "reload only when events changed".
    - 8b. Done. Empty states, error messages, JSON export, database location in Settings, keyboard shortcuts.
    - 8c. Done. Tray icon and launch-at-login; closing the window keeps reminders and sync running.
-   - 8d. Windows installer with `electron-builder`.
+   - 8d. Done. Windows installer with `electron-builder`.
 9. **Android app:** see section 12. Stop after each part.
    - 9a. Capacitor project, app icon, and phone layouts (mostly done: the UI already switches at 700px). Installs and opens on my phone; no real data yet.
    - 9b. Local SQLite on the phone and everything offline: habits, streaks, history, calendar.

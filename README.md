@@ -15,7 +15,7 @@ Everything is stored locally in SQLite. There's no account and no server.
 
 ## Where it's at
 
-Early. I’m building it in phases. The first seven are done; Phase 8 (polish and the Windows installer) is under way.
+Early. I’m building it in phases. The first eight are done, so the Windows app is complete. Android is next.
 
 - [x] **1. Foundation**: Electron + React + TypeScript, the SQLite schema, and IPC between the
       window and the database
@@ -43,11 +43,11 @@ Early. I’m building it in phases. The first seven are done; Phase 8 (polish an
         against switching Google accounts
   - [x] 7b. One-day changes to repeating events
   - [x] 7c. Task ticks synced, sync details in Settings
-- [ ] **8. Polish and installers**, in four steps:
+- [x] **8. Polish and installers**, in four steps:
   - [x] 8a. Speed (numbers [below](#speed))
   - [x] 8b. Empty states, error messages, JSON export, keyboard shortcuts
   - [x] 8c. Tray icon, launch at login, reminder sound
-  - [ ] 8d. Windows installer (built, being tried out)
+  - [x] 8d. Windows installer
 
 The final look is in too (24 December 2026), across every screen.
 
