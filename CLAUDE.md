@@ -102,8 +102,8 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 
 ## 9. Build phases (stop and wait for me after each)
 
-**Status, 25 Dec 2026:** Phases 1-7, the final UI (section 3), 8a and 8b are done and on `main`.
-8c is built and being tested on `phase-8c`. Next: 8d, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
+**Status, 26 Dec 2026:** Phases 1-7, the final UI (section 3), 8a, 8b and 8c are done and on `main`.
+Next: 8d on `phase-8d`, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -119,7 +119,7 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
    - 8a. Done. Speed: the desktop items in section 13. The final UI added two more places that load events
      (App and search), so include them in "reload only when events changed".
    - 8b. Done. Empty states, error messages, JSON export, database location in Settings, keyboard shortcuts.
-   - 8c. Tray icon and launch-at-login; closing the window keeps reminders and sync running.
+   - 8c. Done. Tray icon and launch-at-login; closing the window keeps reminders and sync running.
    - 8d. Windows installer with `electron-builder`.
 9. **Android app:** see section 12. Stop after each part.
    - 9a. Capacitor project, app icon, and phone layouts (mostly done: the UI already switches at 700px). Installs and opens on my phone; no real data yet.
