@@ -103,7 +103,7 @@ Notes, XP/levels/ranks, AI assistant, accounts or cloud backend, multi-user, iPh
 ## 9. Build phases (stop and wait for me after each)
 
 **Status, 26 Dec 2026:** Phases 1-7, the final UI (section 3), 8a, 8b and 8c are done and on `main`.
-Next: 8d on `phase-8d`, which finishes the Windows app. Then 9 and 10. New work branches off `main`.
+8d is built and being tested on `phase-8d`; it finishes the Windows app. Then 9 and 10. New work branches off `main`.
 
 1. **Foundation:** scaffold Electron + Vite + React + TS, SQLite schema + migrations, typed IPC, Vitest. Prove a row can be written and read back. Blank window only.
 2. **Core logic:** in `/src/core`, habit scheduling ("is this habit due on date X"), streak calculation, recurrence expansion. Unit tests, no UI.
@@ -179,9 +179,17 @@ Next: 8d on `phase-8d`, which finishes the Windows app. Then 9 and 10. New work 
 
 - **Tray (Phase 8c, 2026-12-25):** closing the window destroys it; main keeps running. One copy per user
   data folder. Launch at login is read from Windows, not our settings, and is refused unless
-  `app.isPackaged`. **For 8d:** `isPackaged` is also true for the unpacked build folder, so only switch it
-  on in the installed copy; uninstalling must remove the login entry; and the installed app must keep
-  using `%APPDATA%\awaken`, so your data is still there.
+  `app.isPackaged`.
+
+- **Installer (Phase 8d, 2026-12-26):** `npm run dist`. `src/main/profile.ts` decides which AwakeN this is:
+  only a copy with the uninstaller next to it is "installed" and may use `%APPDATA%\awaken`; dev, preview and
+  `release/win-unpacked` use `awaken-dev` and the ID `com.neel.awaken.dev`. Use `profile.installed`, never
+  `app.isPackaged`, for that. Google keys are never packaged: the installed app reads
+  `%APPDATA%\awaken\.env`. The installer closes a running copy with `--quit` (`build/installer.nsh`).
+  `scripts/check-package.mjs` must pass before an installer is shared. Unsigned is fine for 1.0. Electron
+  makes an "Electron" Start menu shortcut for the dev version by itself; it has the dev ID, so it's harmless.
+  Don't start `release/win-unpacked` by hand: Electron would point the "AwakeN" shortcut at it.
+  `react`, `react-dom` and `date-fns` are devDependencies because they're bundled.
 
 ## 12. Android notes (Phases 9 and 10)
 Don't start or scaffold any of this before Phase 8 is done. Ask before adding each plugin.

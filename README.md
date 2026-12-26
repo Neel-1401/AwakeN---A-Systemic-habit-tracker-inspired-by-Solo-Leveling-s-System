@@ -47,7 +47,7 @@ Early. I’m building it in phases. The first seven are done; Phase 8 (polish an
   - [x] 8a. Speed (numbers [below](#speed))
   - [x] 8b. Empty states, error messages, JSON export, keyboard shortcuts
   - [x] 8c. Tray icon, launch at login, reminder sound
-  - [ ] 8d. Windows installer
+  - [ ] 8d. Windows installer (built, being tried out)
 
 The final look is in too (24 December 2026), across every screen.
 
@@ -156,7 +156,27 @@ Google (on your phone, say) come back.
 - If the sign-in expires, syncing pauses ("Needs reconnect" in the toolbar) and changes wait
   until you reconnect.
 
-## Running it
+## Installing it (Windows)
+
+Run `AwakeN-Setup-1.0.0.exe`. It installs for your Windows user only, needs no administrator rights, adds
+AwakeN to the Start menu and opens it.
+
+**"Windows protected your PC"**: Windows shows this because the installer isn't signed. A signing
+certificate costs money, and this is a personal project. It means Windows doesn't know who made the file, not
+that it found something wrong. If you got it from this repository, click **More info**, then **Run anyway**.
+If you'd rather not, you can build it yourself (below).
+
+- **Updating**: run the newer installer. If AwakeN is in the tray, it's asked to quit first, and opens again
+  afterwards.
+- **Your data** is in `%APPDATA%\awaken`, apart from the app. Updating and uninstalling leave it there;
+  delete that folder yourself if you want it gone. Uninstalling also removes AwakeN from Windows startup.
+- **The first time** the installed app opens a database that already exists, it saves a copy next to it as
+  `awaken-backup-before-install.db`.
+- **Google sync** isn't set up in the installer, because it needs your own Google keys. Everything else works
+  without it. To add them, follow [Google sign-in setup](#google-sign-in-setup), save the file as
+  `%APPDATA%\awaken\.env`, then quit AwakeN from the tray and open it again.
+
+## Running it from the code
 
 You need Node 20 or newer (I'm on 24).
 
@@ -164,6 +184,11 @@ You need Node 20 or newer (I'm on 24).
 npm install
 npm run dev
 ```
+
+The development version (`npm run dev` and `npm run preview`) is called **AwakeN Dev** in its title and tray.
+It keeps its own data in `%APPDATA%\awaken-dev`, so it can run next to the installed app and can't touch your
+real habits. Leave Google disconnected there unless you're testing sync: it would use your real calendar.
+Windows lists its notifications under "Electron".
 
 In development, Settings has an **Add sample data** button. It fills an *empty* database with
 four habits (about four months of ticks) and a week of events and tasks, and refuses if any
@@ -198,6 +223,8 @@ npm test           # vitest
 npm run typecheck  # tsc on main, renderer and core
 npm run build      # production build into out/
 npm run check:native  # confirms better-sqlite3 loads in both Node and Electron
+npm run dist       # builds the installer into release/, then checks what's inside it
+npm run check:package  # only the check: no .env, Google keys, databases or personal data
 ```
 
 There's no rebuild step for `better-sqlite3`. It's a Node-API module and ships prebuilt
@@ -207,12 +234,12 @@ project `.npmrc` sets `ignore-scripts=true`, because otherwise npm tries to comp
 downloads its own binary the first time it runs. If a future upgrade breaks this,
 `npm run check:native` will say which runtime failed.
 
-The database ends up in Electron's user data folder (`%APPDATA%\awaken\awaken.db` on Windows).
+The installed app's database is `%APPDATA%\awaken\awaken.db`; the development one is in `awaken-dev`.
 Settings shows the exact place and opens the folder.
 
 **In the tray:** closing the window leaves AwakeN running as a hexagon in the tray, so reminders and sync
 keep going. Click it to open the window; right-click for Open AwakeN, Sync now and Quit. Settings can make
-closing quit instead. Only one copy runs at a time, so quit it before starting a new build. Starting with
+closing quit instead. Only one copy of each version runs at a time. Starting with
 Windows is off until you switch it on, and only works in the installed app.
 
 **Export as JSON** in Settings saves habits (archived ones too), ticks, calendar items and settings to

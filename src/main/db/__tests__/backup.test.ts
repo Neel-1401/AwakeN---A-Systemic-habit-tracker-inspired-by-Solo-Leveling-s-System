@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { backupPathFor, openDatabase } from '..';
+import { backupPathFor, installBackupPathFor, openDatabase } from '..';
 import { runMigrations } from '../migrate';
 
 const MIGRATIONS = path.resolve(__dirname, '../../../../migrations');
@@ -85,5 +85,38 @@ describe('the copy saved before 7b', () => {
     const db = new Database(file);
     expect(db.prepare(`SELECT 1 FROM _migrations WHERE id >= '0007'`).get()).toBeUndefined();
     db.close();
+  });
+});
+
+describe('the copy saved when the installed app first opens the database', () => {
+  const installed = { installed: true };
+
+  it('holds everything, and is made once', () => {
+    // Left open, so the newest changes are still in the -wal file.
+    const running = oldDatabase();
+    openDatabase(file, MIGRATIONS, installed).close();
+    const copy = new Database(installBackupPathFor(file), { readonly: true });
+    expect(copy.prepare('SELECT title FROM events').all()).toEqual([{ title: 'Rent' }]);
+    expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+    copy.close();
+    running.close();
+
+    const made = fs.statSync(installBackupPathFor(file)).mtimeMs;
+    openDatabase(file, MIGRATIONS, installed).close();
+    expect(fs.statSync(installBackupPathFor(file)).mtimeMs).toBe(made);
+  });
+
+  it('is only for the installed app, and never for a new database', () => {
+    openDatabase(file, MIGRATIONS, installed).close();
+    expect(fs.existsSync(installBackupPathFor(file))).toBe(false);
+    openDatabase(file, MIGRATIONS).close();
+    expect(fs.existsSync(installBackupPathFor(file))).toBe(false);
+  });
+
+  it('if it can’t be saved, the database isn’t opened', () => {
+    oldDatabase().close();
+    // A folder in the way of the temporary file makes the copy fail.
+    fs.mkdirSync(path.join(`${installBackupPathFor(file)}.tmp`, 'in-the-way'), { recursive: true });
+    expect(() => openDatabase(file, MIGRATIONS, installed)).toThrow();
   });
 });

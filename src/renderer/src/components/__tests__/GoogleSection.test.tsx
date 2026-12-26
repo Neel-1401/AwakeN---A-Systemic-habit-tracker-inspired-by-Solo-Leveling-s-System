@@ -42,7 +42,9 @@ describe('GoogleSection (Settings → Google Calendar)', () => {
   });
 
   it('without .env values: explains the setup, no buttons', () => {
-    const html = render({ state: 'not-configured' });
+    const html = render({ state: 'not-configured', envFile: 'C:\\data\\.env' });
+    expect(html).toContain('Google sync isn’t set up.');
+    expect(html).toContain('C:\\data\\.env');
     expect(html).toContain('GOOGLE_CLIENT_ID');
     expect(buttons(html)).toEqual([]);
   });

@@ -11,7 +11,8 @@ export interface GoogleClientConfig {
  * Returns null if the file is missing or either value is empty. The values are parsed into this
  * object only: never copied into process.env, logged or sent to the renderer.
  *
- * Phase 8 note: a packaged app has no .env next to it; the installer step decides where these come from.
+ * The installer is public, so the keys are never in it: the installed app reads %APPDATA%\awaken\.env,
+ * which you add yourself. Development reads the project folder's .env.
  */
 export function loadGoogleConfig(envFile: string): GoogleClientConfig | null {
   let text: string;

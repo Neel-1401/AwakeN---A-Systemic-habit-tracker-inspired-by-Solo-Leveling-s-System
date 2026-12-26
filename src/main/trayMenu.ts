@@ -8,9 +8,9 @@ export interface TrayActions {
 }
 
 /** Sync now is greyed out unless Google is connected and syncing isn't paused. */
-export function trayMenu(connection: SyncStatus['connection'], actions: TrayActions): MenuItemConstructorOptions[] {
+export function trayMenu(connection: SyncStatus['connection'], actions: TrayActions, name = 'AwakeN'): MenuItemConstructorOptions[] {
   return [
-    { label: 'Open AwakeN', click: actions.open },
+    { label: `Open ${name}`, click: actions.open },
     { label: 'Sync now', enabled: connection === 'on', click: actions.syncNow },
     { type: 'separator' },
     { label: 'Quit', click: actions.quit },
@@ -18,12 +18,12 @@ export function trayMenu(connection: SyncStatus['connection'], actions: TrayActi
 }
 
 /** Shown when you point at the icon, so Sync now can be followed without a window. */
-export function trayTooltip(status: SyncStatus): string {
-  if (status.connection === 'off') return 'AwakeN';
-  if (status.connection !== 'on') return 'AwakeN: syncing is paused, open to fix';
-  if (status.syncing) return 'AwakeN: syncing…';
-  if (status.offline) return 'AwakeN: offline, will sync later';
-  if (status.failed > 0 || status.pullError) return 'AwakeN: some things didn’t sync';
-  if (status.pending > 0) return 'AwakeN: changes waiting to sync';
-  return 'AwakeN: synced';
+export function trayTooltip(status: SyncStatus, name = 'AwakeN'): string {
+  if (status.connection === 'off') return name;
+  if (status.connection !== 'on') return `${name}: syncing is paused, open to fix`;
+  if (status.syncing) return `${name}: syncing…`;
+  if (status.offline) return `${name}: offline, will sync later`;
+  if (status.failed > 0 || status.pullError) return `${name}: some things didn’t sync`;
+  if (status.pending > 0) return `${name}: changes waiting to sync`;
+  return `${name}: synced`;
 }

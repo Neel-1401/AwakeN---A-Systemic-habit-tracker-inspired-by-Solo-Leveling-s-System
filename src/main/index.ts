@@ -1,3 +1,4 @@
+import { existsSync, mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, nativeTheme, net, powerMonitor, safeStorage, shell } from 'electron';
@@ -12,12 +13,22 @@ import { SyncQueue } from './google/syncQueue';
 import { createTokenStore } from './google/tokenStore';
 import { registerIpcHandlers } from './ipc';
 import { getLaunchAtLogin, HIDDEN_ARG, setLaunchAtLogin } from './launchAtLogin';
+import { QUIT_ARG, resolveProfile } from './profile';
 import { showNotification, startReminderScheduler } from './reminderScheduler';
 import { createTray } from './tray';
 
-// Windows groups and names notifications by this ID. Without it, toasts can be missing or show
-// "electron.app.Electron". Phase 8's installer must use the same ID (electron-builder appId).
-if (process.platform === 'win32') app.setAppUserModelId('com.neel.awaken');
+const profile = resolveProfile({
+  isPackaged: app.isPackaged,
+  exePath: app.getPath('exe'),
+  appData: app.getPath('appData'),
+  exists: existsSync,
+  userDataDir: app.commandLine.getSwitchValue('user-data-dir'),
+});
+// First of all: the one-copy lock, the database and the Google sign-in all follow this folder.
+mkdirSync(profile.userData, { recursive: true });
+app.setPath('userData', profile.userData);
+// Windows groups and names notifications by this ID, through the Start menu shortcut that has it.
+if (process.platform === 'win32') app.setAppUserModelId(profile.appId);
 
 let mainWindow: BrowserWindow | null = null;
 /** The page in the window has loaded and is listening for messages. */
@@ -37,7 +48,7 @@ function createWindow(): void {
     height: 860,
     minWidth: 360,
     minHeight: 560,
-    title: 'AwakeN',
+    title: profile.name,
     // Close to --back, so the window doesn't flash white before the page paints.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#000405' : '#F7FEFC',
     autoHideMenuBar: true,
@@ -47,6 +58,8 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  // Keep our title instead of the page's.
+  mainWindow.on('page-title-updated', (event) => event.preventDefault());
   // The window is destroyed, not hidden, so its memory is freed while AwakeN is in the tray.
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -99,7 +112,7 @@ function start(): void {
   const dbPath = path.join(app.getPath('userData'), 'awaken.db');
   let db: ReturnType<typeof openDatabase>;
   try {
-    db = openDatabase(dbPath, resolveMigrationsDir());
+    db = openDatabase(dbPath, resolveMigrationsDir(), { installed: profile.installed });
   } catch (error) {
     // Otherwise the app would keep running with no window and no explanation.
     dialog.showErrorBox(
@@ -114,9 +127,11 @@ function start(): void {
   nativeTheme.themeSource = getAppSettings(db).theme;
   // Created below; GoogleAuth tells it about connection changes from the start.
   let sync: SyncQueue | null = null;
+  // The installed app has no keys inside it: you put them next to the database.
+  const envFile = path.join(profile.installed ? profile.userData : app.getAppPath(), '.env');
   const google = new GoogleAuth({
-    // Development: the project folder's .env. Packaged builds are sorted out in Phase 8.
-    config: loadGoogleConfig(path.join(app.getAppPath(), '.env')),
+    config: loadGoogleConfig(envFile),
+    envFile,
     // Encrypted with safeStorage, next to the database but never inside it.
     store: createTokenStore(path.join(app.getPath('userData'), 'google-account.bin'), safeStorage),
     openExternal: (url) => shell.openExternal(url),
@@ -149,7 +164,7 @@ function start(): void {
 
   let updateTray: ReturnType<typeof createTray> | null = null;
   try {
-    updateTray = createTray(queue.getStatus(), {
+    updateTray = createTray(profile.name, queue.getStatus(), {
       open: showWindow,
       syncNow: () => void queue.syncNow(),
       quit: () => app.quit(),
@@ -167,15 +182,15 @@ function start(): void {
       showTodayWhenReady = false;
       return showToday;
     },
-    getLaunchAtLogin: () => getLaunchAtLogin(app),
-    setLaunchAtLogin: (on) => setLaunchAtLogin(app, on),
+    getLaunchAtLogin: () => getLaunchAtLogin(app, profile.installed),
+    setLaunchAtLogin: (on) => setLaunchAtLogin(app, profile.installed, on),
     databasePath: dbPath,
     showDatabase: () => shell.showItemInFolder(dbPath),
     saveFile: saveJson,
     onHabitsChanged: reminders.recheck,
-    devSeed: !app.isPackaged,
-    googleTest: !app.isPackaged,
-    testReminder: app.isPackaged
+    devSeed: !profile.installed,
+    googleTest: !profile.installed,
+    testReminder: profile.installed
       ? undefined
       : () =>
           showNotification({
@@ -197,6 +212,10 @@ function start(): void {
 
   // Opening AwakeN again shows this one. Windows starting it at login doesn't need the window.
   app.on('second-instance', (_event, argv) => {
+    if (argv.includes(QUIT_ARG)) {
+      app.quit();
+      return;
+    }
     if (!argv.includes(HIDDEN_ARG)) showWindow();
   });
 
@@ -208,7 +227,7 @@ function start(): void {
     }
     if (getSetting(db, TRAY_NOTICE_KEY)) return;
     showNotification({
-      title: 'AwakeN is still running',
+      title: `${profile.name} is still running`,
       body: 'Reminders and sync keep working. Click the hexagon in the tray to open it, or right-click it to quit.',
       sound: false,
       onClick: showWindow,
@@ -217,6 +236,17 @@ function start(): void {
   });
 }
 
+/** Asks the running copy to quit, then exits once it's gone (the lock is free), or after 10 seconds. */
+function quitRunningCopy(): void {
+  const giveUpAt = Date.now() + 10_000;
+  const ask = () => {
+    if (app.requestSingleInstanceLock() || Date.now() > giveUpAt) app.exit();
+    else setTimeout(ask, 250);
+  };
+  ask();
+}
+
 // One copy at a time: two would send every reminder twice and sync over each other.
-if (app.requestSingleInstanceLock()) void app.whenReady().then(start);
+if (process.argv.includes(QUIT_ARG)) void app.whenReady().then(quitRunningCopy);
+else if (app.requestSingleInstanceLock()) void app.whenReady().then(start);
 else app.quit();

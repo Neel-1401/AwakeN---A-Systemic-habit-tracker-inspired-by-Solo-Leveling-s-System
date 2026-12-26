@@ -1,0 +1,43 @@
+# The Windows installer: npm run dist. It's public, so scripts/check-package.mjs looks inside it for
+# keys, databases and personal data afterwards.
+# The same as in src/main/profile.ts.
+appId: com.neel.awaken
+productName: AwakeN
+copyright: AwakeN
+directories:
+  output: release
+  buildResources: build
+# Only these, plus the packages in "dependencies".
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+  - '!node_modules/better-sqlite3/{deps,src,binding.gyp}'
+  - '!node_modules/better-sqlite3/prebuilds/!(win32-x64).node'
+extraResources:
+  - from: migrations
+    to: migrations
+asarUnpack:
+  - '**/*.node'
+electronLanguages: [en-US]
+# better-sqlite3 has a ready-made binary (see .npmrc).
+npmRebuild: false
+publish: null
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  # For this Windows user only, so it needs no administrator rights.
+  oneClick: true
+  perMachine: false
+  artifactName: AwakeN-Setup-${version}.exe
+  createStartMenuShortcut: true
+  createDesktopShortcut: false
+  shortcutName: AwakeN
+  # %APPDATA%\awaken stays when AwakeN is uninstalled.
+  deleteAppDataOnUninstall: false
+  packElevateHelper: false
+  differentialPackage: false
+  include: build/installer.nsh

@@ -30,6 +30,8 @@ interface CalendarEventList {
 export interface GoogleAuthOptions {
   /** null when .env has no client ID/secret. */
   config: GoogleClientConfig | null;
+  /** Where .env is looked for, so Settings can say so. */
+  envFile?: string;
   store: TokenStore;
   /** Opens a URL in the user's normal browser (Electron's shell.openExternal). */
   openExternal(url: string): Promise<void>;
@@ -75,7 +77,7 @@ export class GoogleAuth implements CalendarTransport {
 
   /** The current status. Notices (what just happened) only come with action results and pushes. */
   getStatus(): GoogleStatus {
-    if (!this.client) return { state: 'not-configured' };
+    if (!this.client) return { state: 'not-configured', envFile: this.options.envFile };
     if (this.attempt) return { state: 'connecting' };
     if (this.account?.refreshToken) return { state: 'connected', email: this.account.email };
     if (this.account) return { state: 'needs-reconnect', email: this.account.email };

@@ -46,32 +46,32 @@ describe('trayTooltip', () => {
     expect(trayTooltip({ ...status, failed: 1 })).toContain('didn’t sync');
     expect(trayTooltip({ ...status, pending: 1 })).toContain('waiting');
     expect(trayTooltip(status)).toBe('AwakeN: synced');
+    expect(trayTooltip(status, 'AwakeN Dev')).toBe('AwakeN Dev: synced');
   });
 });
 
 describe('launch at login', () => {
-  function fakeApp(isPackaged: boolean) {
+  function fakeApp() {
     let on = false;
     return {
-      isPackaged,
       getLoginItemSettings: vi.fn(() => ({ executableWillLaunchAtLogin: on }) as Electron.LoginItemSettings),
       setLoginItemSettings: vi.fn((settings: Electron.Settings) => void (on = settings.openAtLogin ?? false)),
     };
   }
 
   it('is off until switched on, then starts hidden in the tray', () => {
-    const app = fakeApp(true);
-    expect(getLaunchAtLogin(app)).toEqual({ available: true, on: false });
+    const app = fakeApp();
+    expect(getLaunchAtLogin(app, true)).toEqual({ available: true, on: false });
     expect(app.setLoginItemSettings).not.toHaveBeenCalled();
-    expect(setLaunchAtLogin(app, true)).toEqual({ available: true, on: true });
+    expect(setLaunchAtLogin(app, true, true)).toEqual({ available: true, on: true });
     expect(app.setLoginItemSettings).toHaveBeenCalledWith({ openAtLogin: true, enabled: true, args: ['--hidden'] });
-    expect(setLaunchAtLogin(app, false)).toEqual({ available: true, on: false });
+    expect(setLaunchAtLogin(app, true, false)).toEqual({ available: true, on: false });
   });
 
   it('never registers a development version', () => {
-    const app = fakeApp(false);
-    expect(getLaunchAtLogin(app)).toEqual({ available: false, on: false });
-    expect(() => setLaunchAtLogin(app, true)).toThrow('installed app');
+    const app = fakeApp();
+    expect(getLaunchAtLogin(app, false)).toEqual({ available: false, on: false });
+    expect(() => setLaunchAtLogin(app, false, true)).toThrow('installed app');
     expect(app.setLoginItemSettings).not.toHaveBeenCalled();
   });
 });

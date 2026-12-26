@@ -77,8 +77,8 @@ function setup(options: { stored?: StoredGoogleAccount | null; openExternal?: (u
 
 describe('GoogleAuth', () => {
   it('is not configured without a client ID and secret', () => {
-    const auth = new GoogleAuth({ config: null, store: memoryStore(), openExternal: async () => {} });
-    expect(auth.getStatus()).toEqual({ state: 'not-configured' });
+    const auth = new GoogleAuth({ config: null, envFile: 'C:\\data\\.env', store: memoryStore(), openExternal: async () => {} });
+    expect(auth.getStatus()).toEqual({ state: 'not-configured', envFile: 'C:\\data\\.env' });
   });
 
   it('connects: asks for the three scopes with PKCE, then stores the refresh token encrypted', async () => {

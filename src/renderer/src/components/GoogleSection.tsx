@@ -115,8 +115,9 @@ function GoogleState({ status, busy, onConnect, onCancel, onDisconnect }: StateP
     case 'not-configured':
       return (
         <p className="muted settings-hint">
-          Google sign-in isn’t set up. Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to the{' '}
-          <code>.env</code> file in the project folder, then restart AwakeN.
+          Google sync isn’t set up. Habits and the calendar work fully without it. To set it up, put your{' '}
+          <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{' '}
+          <code className="settings-path">{status.envFile ?? '.env'}</code>, then quit AwakeN from the tray and open it again.
         </p>
       );
 

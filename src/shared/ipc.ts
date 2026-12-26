@@ -95,7 +95,7 @@ export type GoogleStatus = {
   notice?: string;
 } & (
   /** .env has no GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, so sign-in can't start. */
-  | { state: 'not-configured' }
+  | { state: 'not-configured'; /** Where that file goes. */ envFile?: string }
   | { state: 'not-connected' }
   /** The sign-in page is open in the browser and AwakeN is waiting for Google's reply. */
   | { state: 'connecting' }
